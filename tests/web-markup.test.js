@@ -1,6 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const path = require("node:path");
+const { buildStandaloneHtml } = require("../scripts/build-standalone-html.js");
 
 const html = fs.readFileSync("web/index.html", "utf8");
 const app = fs.readFileSync("web/app.js", "utf8");
@@ -21,7 +23,7 @@ test("offline shell loads domain logic before the app and caches both scripts", 
   assert.match(serviceWorker, /"\.\/app\.js"/);
   assert.match(serviceWorker, /"\.\/icon-192\.png"/);
   assert.match(serviceWorker, /"\.\/apple-touch-icon\.png"/);
-  assert.match(serviceWorker, /claife-web-v11/);
+  assert.match(serviceWorker, /claife-web-v13/);
   assert.match(serviceWorker, /event\.request\.mode === "navigate"/);
 });
 
@@ -69,6 +71,18 @@ test("Android WebView dialogs are forced to use the full viewport", () => {
   assert.match(styles, /top:0!important;[\s\S]*?right:0!important;[\s\S]*?bottom:0!important;[\s\S]*?left:0!important/);
   assert.match(styles, /width:100vw!important/);
   assert.match(styles, /height:100vh!important/);
+  assert.match(app, /function showDialog\(dialog\)[\s\S]*?sizeAndroidDialog\(dialog\)[\s\S]*?dialog\.showModal\(\)/);
+  assert.match(app, /window\.innerWidth/);
+  assert.match(app, /window\.innerHeight/);
+});
+
+test("bottom navigation icons use a consistent SVG size", () => {
+  const nav = html.match(/<nav class="bottom-nav"[\s\S]*?<\/nav>/)?.[0] || "";
+  for (const icon of ["home", "plate", "calendar", "person"]) {
+    assert.match(nav, new RegExp(`data-app-icon="${icon}"`));
+  }
+  const styles = fs.readFileSync("web/ux.css", "utf8");
+  assert.match(styles, /\.nav-item \[data-app-icon\] \.app-icon\{width:20px;height:20px\}/);
 });
 
 test("a meal can be assembled with shared times and multiple foods before saving", () => {
@@ -122,4 +136,13 @@ test("desktop layouts use a responsive grid while keeping the mobile layout vert
   assert.match(styles, /@media\(min-width:1000px\)/);
   assert.match(styles, /\.view\.active\{display:grid/);
   assert.match(styles, /@media\(max-width:600px\)/);
+});
+
+test("standalone app is self-contained and up to date with web sources", () => {
+  const standalonePath = path.join(__dirname, "../web/claife-standalone.html");
+  const standalone = fs.readFileSync(standalonePath, "utf8");
+  assert.equal(standalone, buildStandaloneHtml());
+  assert.doesNotMatch(standalone, /<script[^>]+src=|<link[^>]+(?:stylesheet|manifest|icon)/i);
+  assert.match(standalone, /id="android-html-tools"/);
+  assert.match(standalone, /id="import-custom-html"/);
 });

@@ -10,7 +10,9 @@ const dateKey = (date = new Date()) => {
   const y = date.getFullYear(), m = String(date.getMonth() + 1).padStart(2, "0"), d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 };
-if (window.AndroidBridge || (/Android/i.test(navigator.userAgent) && /;\s*wv\)/i.test(navigator.userAgent))) {
+const isAndroidWebView = Boolean(window.AndroidBridge) ||
+  (/Android/i.test(navigator.userAgent) && /;\s*wv\)/i.test(navigator.userAgent));
+if (isAndroidWebView) {
   document.documentElement.classList.add("android-webview");
 }
 const today = dateKey();
@@ -19,6 +21,7 @@ const COMMON_ALLERGENS = [
   "Tree nuts", "Celery", "Mustard", "Sesame", "Sulphites", "Lupin", "Molluscs"
 ];
 const APP_ICON_SHAPES = Object.freeze({
+  home: { color: "#c6a9ec", path: "m3 11 9-7 9 7v9h-6v-6H9v6H3v-9Z", detail: "M2 11 12 3l10 8" },
   leaf: { color: "#67c98a", path: "M20 4C12 4 5 6.8 4 12.2c-.7 3.7 2.2 6.5 5.7 5.7C15.2 17 18 10 20 4Z", detail: "M4 20c3.2-4.1 6.3-7 11-9.5" },
   fruit: { color: "#f17f8c", path: "M12 7c-5.3-2.7-9 1.4-8 7.1.7 4 3.8 6.4 8 4.9 4.2 1.5 7.3-.9 8-4.9 1-5.7-2.7-9.8-8-7.1Z", detail: "M12 7c-.2-2.3.8-3.8 3.2-4.7" },
   beans: { color: "#b69ae8", path: "M6.2 5.2c3.5-2.4 5.2 2.2 8.5 4.1 3.1 1.7 5.6.1 4.8 4.8-.8 4.8-5.9 7-10.4 4.4C4.3 15.8 2.5 7.7 6.2 5.2Z", detail: "M7 7c3.5-.8 4.2 3.9 8.6 6.1" },
@@ -411,7 +414,7 @@ function startMealBuilder() {
   $("#meal-builder-form").elements.meal.value = "Lunch";
   renderMealBuilderFoods();
   renderMealDraft();
-  byId("meal-builder-dialog").showModal();
+  showDialog(byId("meal-builder-dialog"));
 }
 function renderDiary(logs) {
   if (!logs.length) return `<article class="compact muted">Nothing logged for this day yet. Use + Food to add an item.</article>`;
@@ -1173,6 +1176,29 @@ window.claifeImportLegacyBackup = raw => {
     return false;
   }
 };
+function sizeAndroidDialog(dialog) {
+  if (!isAndroidWebView) return;
+  const width = `${Math.max(1, Math.round(window.innerWidth))}px`;
+  const height = `${Math.max(1, Math.round(window.innerHeight))}px`;
+  const bounds = {
+    position: "fixed", top: "0px", right: "0px", bottom: "0px", left: "0px",
+    width, minWidth: width, height, minHeight: height, maxWidth: "none", maxHeight: "none",
+    margin: "0px", transform: "none", boxSizing: "border-box", borderRadius: "0px",
+    zIndex: "9999"
+  };
+  for (const [property, value] of Object.entries(bounds)) {
+    dialog.style.setProperty(property.replace(/[A-Z]/g, character => `-${character.toLowerCase()}`), value, "important");
+  }
+}
+function showDialog(dialog) {
+  sizeAndroidDialog(dialog);
+  dialog.showModal();
+}
+if (isAndroidWebView) {
+  const resizeOpenDialogs = () => document.querySelectorAll("dialog[open]").forEach(sizeAndroidDialog);
+  window.addEventListener("resize", resizeOpenDialogs);
+  window.visualViewport?.addEventListener("resize", resizeOpenDialogs);
+}
 function openDialog(id) {
   if (id === "food-picker-dialog") renderFoodPicker();
   if (id === "recipe-dialog") {
@@ -1180,12 +1206,23 @@ function openDialog(id) {
     $("#recipe-form").reset();
     renderRecipeBuilder();
   }
-  byId(id).showModal();
+  showDialog(byId(id));
 }
 document.querySelectorAll("[data-tab]").forEach(button => button.addEventListener("click", event => {
   event.preventDefault();
   activateTab(button.dataset.tab);
 }));
+const androidHtmlTools = $("#android-html-tools");
+if (window.AndroidBridge?.chooseCustomHtmlFile && androidHtmlTools) {
+  const customHtmlActive = Boolean(window.AndroidBridge.isCustomHtmlActive?.());
+  androidHtmlTools.hidden = false;
+  $("#custom-html-status").textContent = customHtmlActive
+    ? "A replaceable HTML file is active."
+    : "The built-in app is active.";
+  $("#restore-bundled-html").hidden = !customHtmlActive;
+  $("#import-custom-html").addEventListener("click", () => window.AndroidBridge.chooseCustomHtmlFile());
+  $("#restore-bundled-html").addEventListener("click", () => window.AndroidBridge.restoreBundledApp());
+}
 function activateTab(tab) {
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === `${tab}-view`));
   document.querySelectorAll(".nav-item").forEach(v => {
@@ -1335,7 +1372,7 @@ $("#scan-barcode").addEventListener("click", async () => {
     window.AndroidBridge.scanBarcode();
     return;
   }
-  byId("barcode-dialog").showModal();
+  showDialog(byId("barcode-dialog"));
   const message = $("#barcode-message");
   if (!("BarcodeDetector" in window) || !navigator.mediaDevices?.getUserMedia) {
     message.textContent = "Barcode scanning is not supported in this browser. Search saved foods or create a food instead.";
@@ -1447,7 +1484,7 @@ function openFoodAmount(food) {
   pendingFood = food;
   $("#food-amount-title").textContent = `Add ${food.name}`;
   $("#food-amount-info").textContent = `${food.nutritionSource || "Source not recorded"} · ${nutrientCompleteness(food)} · ${food.calories == null ? "Energy not reported" : "Energy reported"}. Always verify package ingredients and nutrition values; online data is not guaranteed accurate.`;
-  byId("food-amount-dialog").showModal();
+  showDialog(byId("food-amount-dialog"));
 }
 function updateFoodSourceDetails(food) {
   const allergens = Array.isArray(food.allergens) ? food.allergens.join(", ") : String(food.allergens || "");
@@ -1483,7 +1520,7 @@ function openFoodEditor(food = null, returnToPicker = false) {
     barcode: form.elements.barcode.value,
     nutritionSource: form.elements.nutritionSource.value
   });
-  byId("food-dialog").showModal();
+  showDialog(byId("food-dialog"));
 }
 function openRecipeAmount(recipe) {
   if (recipe.calories != null && (!Number.isFinite(Number(recipe.calories)) || Number(recipe.calories) < 0)) {
@@ -1496,7 +1533,7 @@ function openRecipeAmount(recipe) {
   pendingRecipe = recipe;
   $("#recipe-amount-title").textContent = `Add ${recipe.name}`;
   $("#recipe-amount-form").elements.grams.value = "100";
-  byId("recipe-amount-dialog").showModal();
+  showDialog(byId("recipe-amount-dialog"));
 }
 $("#food-nutrient-fields").innerHTML = nutrientFieldsMarkup();
 $("#food-form").addEventListener("submit", e => {
@@ -1547,7 +1584,7 @@ $("#food-form").addEventListener("submit", e => {
   toast(wasEditing ? "Food updated." : "Food saved.");
   if (returnToPicker) {
     renderFoodPicker();
-    byId("food-picker-dialog").showModal();
+    showDialog(byId("food-picker-dialog"));
   }
 });
 $("#food-amount-form").addEventListener("submit", e => {
@@ -1582,7 +1619,7 @@ function openDiaryEntry(entry) {
   const source = String(entry.nutritionSource || "");
   const hasSourceDetails = source && !["food-label", "usda", "other"].includes(source);
   byId("diary-entry-source").hidden = !entry.barcode && !hasSourceDetails && !ingredients && !allergens;
-  byId("diary-entry-dialog").showModal();
+  showDialog(byId("diary-entry-dialog"));
 }
 $("#diary-entry-form").addEventListener("submit", event => {
   event.preventDefault();
@@ -1975,7 +2012,7 @@ $("#install-app").addEventListener("click", async () => {
     instructions = `<p>Open your browser menu and look for <strong>Install app</strong> or <strong>Add to Home screen</strong>. This option depends on browser, operating system and secure HTTPS hosting.</p>`;
   }
   $("#install-instructions").innerHTML = `<div class="install-help">${instructions}<p>Claife must be opened from its HTTPS website for web installation. Firefox and iOS browser capabilities differ; an install option is not available in every browser.</p></div>`;
-  $("#install-dialog").showModal();
+  showDialog($("#install-dialog"));
 });
 document.querySelectorAll("dialog").forEach(dialog => {
   let start = null;
@@ -1992,12 +2029,13 @@ document.querySelectorAll("dialog").forEach(dialog => {
     start = null;
   }, { passive: true });
 });
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(error => {
+const isCustomAndroidHtml = Boolean(window.AndroidBridge?.isCustomHtmlActive?.());
+if (!isCustomAndroidHtml && location.protocol !== "file:" && "serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(error => {
   console.error("Could not register the Claife offline app shell.", error);
 });
 render();
 if (!db.profile.onboardingComplete) {
   onboardingDraft = { ...defaultProfile(), ...db.profile };
   renderOnboarding();
-  byId("onboarding-dialog").showModal();
+  showDialog(byId("onboarding-dialog"));
 }

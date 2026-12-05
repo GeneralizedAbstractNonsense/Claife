@@ -118,10 +118,10 @@
     </section>
   </main>
   <nav class="bottom-nav" aria-label="Main navigation">
-    <button class="nav-item selected" data-tab="home" aria-current="page"><span aria-hidden="true">⌂</span>Home</button>
-    <button class="nav-item" data-tab="nutrition"><span aria-hidden="true">◉</span>Nutrition</button>
-    <button class="nav-item" data-tab="cycle"><span aria-hidden="true">◷</span>Period</button>
-    <button class="nav-item" data-tab="profile"><span aria-hidden="true">♡</span>Profile</button>
+    <button class="nav-item selected" data-tab="home" aria-current="page"><span data-app-icon="home"></span>Home</button>
+    <button class="nav-item" data-tab="nutrition"><span data-app-icon="plate"></span>Nutrition</button>
+    <button class="nav-item" data-tab="cycle"><span data-app-icon="calendar"></span>Period</button>
+    <button class="nav-item" data-tab="profile"><span data-app-icon="person"></span>Profile</button>
   </nav>
 
   <div class="scrim" id="scrim"></div>
@@ -132,6 +132,13 @@
     <button class="text-button" id="readd-recurring">Add recurring items again</button>
     <div class="shopping-summary-row"><p id="shopping-summary" class="muted"></p><button class="text-button" id="clear-completed-shopping" type="button" disabled>Clear purchased</button></div>
     <div id="shopping-list" class="stack drawer-list"></div>
+    <section id="android-html-tools" class="android-html-tools" hidden>
+      <h2>App HTML</h2>
+      <p class="muted">Load a standalone HTML file to replace the app offline. The file stays on this device. Only import files you trust: custom code can access this app's local data and Android features.</p>
+      <button class="text-button" id="import-custom-html" type="button">Choose HTML file</button>
+      <button class="text-button" id="restore-bundled-html" type="button" hidden>Restore built-in app</button>
+      <p id="custom-html-status" class="muted small"></p>
+    </section>
     <h2>Quick notes</h2><textarea id="notes" placeholder="Symptoms, meal ideas, medical reminders…"></textarea><button class="button full" id="save-note">Save note</button>
     <p class="muted small">Your data stays on this device.</p>
   </aside>

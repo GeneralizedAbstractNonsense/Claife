@@ -1,6 +1,7 @@
 package com.claife
 
 import android.content.ContentValues
+import android.content.DialogInterface
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -39,7 +40,11 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 class MainActivity : androidx.activity.ComponentActivity() {
     private lateinit var webView: WebView
@@ -52,6 +57,11 @@ class MainActivity : androidx.activity.ComponentActivity() {
         filePathCallback = null
     }
 
+    private val customHtmlPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) importCustomHtml(uri)
+        }
+
     private val cameraPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) scannerVisible = true else notifyScannerUnavailable()
@@ -60,8 +70,16 @@ class MainActivity : androidx.activity.ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         claifeViewModel = ViewModelProvider(this)[ClaifeViewModel::class.java]
+        val customHtmlDirectory = customHtmlDirectory()
+        if (!customHtmlDirectory.isDirectory && !customHtmlDirectory.mkdirs()) {
+            throw IOException("Could not create the custom HTML storage directory.")
+        }
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler(
+                "/custom/",
+                WebViewAssetLoader.InternalStoragePathHandler(this, customHtmlDirectory)
+            )
             .build()
 
         webView = WebView(this).apply {
@@ -76,7 +94,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
                     assetLoader.shouldInterceptRequest(request.url)
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    if (url == APP_URL) migrateLegacyDataOnce()
+                    if (url == APP_URL || url == CUSTOM_HTML_URL) migrateLegacyDataOnce()
                 }
             }
             webChromeClient = object : WebChromeClient() {
@@ -114,7 +132,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
                 }
             }
         }
-        webView.loadUrl(APP_URL)
+        webView.loadUrl(activeAppUrl())
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -123,7 +141,8 @@ class MainActivity : androidx.activity.ComponentActivity() {
                     return
                 }
                 webView.evaluateJavascript("window.claifeHandleBack?.() === true") { handled ->
-                    if (handled != "true") finish()
+                    if (handled == "true") return@evaluateJavascript
+                    if (isCustomHtmlActive()) showCustomHtmlRecoveryDialog() else finish()
                 }
             }
         })
@@ -174,10 +193,127 @@ class MainActivity : androidx.activity.ComponentActivity() {
         webView.evaluateJavascript("window.claifeScannerUnavailable?.()") {}
     }
 
+    private fun customHtmlDirectory() = File(filesDir, CUSTOM_HTML_DIRECTORY)
+
+    private fun isCustomHtmlActive(): Boolean =
+        getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
+            .getBoolean(CUSTOM_HTML_ENABLED, false) &&
+            File(customHtmlDirectory(), CUSTOM_HTML_FILE).isFile
+
+    private fun activeAppUrl(): String {
+        if (isCustomHtmlActive()) return CUSTOM_HTML_URL
+        getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
+            .edit()
+            .remove(CUSTOM_HTML_ENABLED)
+            .apply()
+        return APP_URL
+    }
+
+    private fun importCustomHtml(uri: Uri) {
+        val directory = customHtmlDirectory()
+        val destination = File(directory, CUSTOM_HTML_FILE)
+        val temporary = File(directory, "$CUSTOM_HTML_FILE.tmp")
+        try {
+            if (!directory.isDirectory && !directory.mkdirs()) {
+                throw IOException("Could not create the custom HTML storage directory.")
+            }
+            val input = contentResolver.openInputStream(uri)
+                ?: throw IOException("Could not open the selected HTML file.")
+            input.use { source ->
+                FileOutputStream(temporary).use { output ->
+                    val buffer = ByteArray(8192)
+                    var totalBytes = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        totalBytes += count
+                        if (totalBytes > MAX_CUSTOM_HTML_BYTES) {
+                            throw IOException("The HTML file must be smaller than 5 MB.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            if (temporary.length() == 0L) throw IOException("The selected HTML file is empty.")
+            val header = ByteArray(2048)
+            val headerLength = temporary.inputStream().use { it.read(header) }
+            val headerText = String(header, 0, headerLength.coerceAtLeast(0), StandardCharsets.UTF_8)
+                .trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+            if (!headerText.startsWith("<!doctype html", ignoreCase = true) &&
+                !headerText.startsWith("<html", ignoreCase = true)
+            ) {
+                throw IOException("The selected file does not appear to be an HTML document.")
+            }
+            Files.move(
+                temporary.toPath(),
+                destination.toPath(),
+                StandardCopyOption.REPLACE_EXISTING
+            )
+            getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
+                .edit()
+                .putBoolean(CUSTOM_HTML_ENABLED, true)
+                .apply()
+            webView.clearCache(true)
+            webView.loadUrl(CUSTOM_HTML_URL)
+            Toast.makeText(this, "Custom HTML loaded.", Toast.LENGTH_SHORT).show()
+        } catch (error: IOException) {
+            temporary.delete()
+            Toast.makeText(this, error.message ?: "Could not load the HTML file.", Toast.LENGTH_LONG).show()
+        } catch (error: SecurityException) {
+            temporary.delete()
+            Toast.makeText(this, "Android could not access the selected HTML file.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun restoreBundledApp() {
+        getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
+            .edit()
+            .remove(CUSTOM_HTML_ENABLED)
+            .apply()
+        webView.clearCache(true)
+        webView.loadUrl(APP_URL)
+        Toast.makeText(this, "Built-in app restored.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showCustomHtmlRecoveryDialog() {
+        val actions = arrayOf("Choose another HTML file", "Restore built-in app", "Exit")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Custom HTML")
+            .setMessage("The current page did not handle Back. Choose how to continue.")
+            .setItems(actions) { _: DialogInterface, index: Int ->
+                when (index) {
+                    0 -> customHtmlPickerLauncher.launch(
+                        arrayOf("text/html", "application/xhtml+xml", "text/plain")
+                    )
+                    1 -> restoreBundledApp()
+                    else -> finish()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private inner class WebAppBridge {
         @JavascriptInterface
         fun scanBarcode() {
             runOnUiThread(::requestBarcodeScan)
+        }
+
+        @JavascriptInterface
+        fun chooseCustomHtmlFile() {
+            runOnUiThread {
+                customHtmlPickerLauncher.launch(
+                    arrayOf("text/html", "application/xhtml+xml", "text/plain")
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun isCustomHtmlActive(): Boolean = this@MainActivity.isCustomHtmlActive()
+
+        @JavascriptInterface
+        fun restoreBundledApp() {
+            runOnUiThread(this@MainActivity::restoreBundledApp)
         }
 
         @JavascriptInterface
@@ -363,6 +499,11 @@ class MainActivity : androidx.activity.ComponentActivity() {
 
     private companion object {
         const val APP_URL = "https://appassets.androidplatform.net/assets/index.html"
+        const val CUSTOM_HTML_URL = "https://appassets.androidplatform.net/custom/index.html"
+        const val CUSTOM_HTML_DIRECTORY = "replaceable-html"
+        const val CUSTOM_HTML_FILE = "index.html"
+        const val CUSTOM_HTML_ENABLED = "custom_html_enabled"
+        const val MAX_CUSTOM_HTML_BYTES = 5L * 1024 * 1024
         const val PREFERENCES_NAME = "claife_web_migration"
         const val LEGACY_MIGRATION_DONE = "room_to_webview_done"
     }

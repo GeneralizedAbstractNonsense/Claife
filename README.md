@@ -49,6 +49,10 @@ The food browser opens as a full-screen, searchable view grouped by category; sa
 
 The Android APK identifies its WebView and forces open HTML dialogs to fill that WebView's viewport independently of CSS breakpoints, including food and walking forms. Food entry also supports a meal workflow: select the meal and shared start/end times, add several saved foods or recipes with quantities, and save them together. Profile allergy details are collapsible, BMI opens an explanation of adult screening ranges and limitations, shopping items can be checked, removed or cleared when purchased, and report exports omit fields without recorded values. Nutrition, profile and food-category pictograms are custom colored SVGs rather than emoji.
 
+### Replaceable Android HTML
+
+The Android app can load a single-file offline interface without rebuilding the APK for each HTML edit. Use [`web/claife-standalone.html`](./web/claife-standalone.html) as the editable file: it contains the app markup, styles and JavaScript inline. In Android, open **Tools → App HTML → Choose HTML file** and select the edited file. The app copies it into private storage (up to 5 MB) and serves it from the same WebView origin, so the existing diary and profile data remain available. **Only import files you trust:** custom HTML can access the diary data and Android features available to the app. **Restore built-in app** in the same section, or use Android Back to recover if a custom page is broken. This replaces the interface, not the native APK; adding new native Android capabilities still requires an APK update. To rebuild the standalone file from the maintained web sources, run `node scripts/build-standalone-html.js`.
+
 Run the web calculation, report, backup and markup tests with Node.js:
 
 ```sh
