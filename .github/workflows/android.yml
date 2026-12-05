@@ -18,7 +18,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Test web behavior and markup
+        run: node --test tests/web-domain.test.js tests/web-markup.test.js
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - uses: gradle/actions/setup-gradle@v4
       - name: Install Android SDK platform
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"

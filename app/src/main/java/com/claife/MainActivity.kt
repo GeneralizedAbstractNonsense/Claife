@@ -1,6 +1,9 @@
 package com.claife
 
 import android.content.ContentValues
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -28,7 +31,12 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
 import com.claife.ui.BarcodeScannerDialog
 import com.claife.ui.ClaifeViewModel
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -201,6 +209,156 @@ class MainActivity : androidx.activity.ComponentActivity() {
                 }
             }
         }
+
+        @JavascriptInterface
+        fun savePdf(reportJson: String, requestedName: String) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                val message = try {
+                    val report = JSONObject(reportJson)
+                    val pdfBytes = createReportPdf(report)
+                    val fileName = requestedName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                        .ifBlank { "claife-report.pdf" }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val values = ContentValues().apply {
+                            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                            put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        }
+                        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                            ?: throw IOException("Could not create the medical report.")
+                        try {
+                            contentResolver.openOutputStream(uri)?.use { it.write(pdfBytes) }
+                                ?: throw IOException("Could not write the medical report.")
+                        } catch (error: IOException) {
+                            contentResolver.delete(uri, null, null)
+                            throw error
+                        }
+                    } else {
+                        val directory = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                            ?: throw IOException("Downloads storage is unavailable.")
+                        File(directory, fileName).writeBytes(pdfBytes)
+                    }
+                    "Medical report saved to Downloads."
+                } catch (error: JSONException) {
+                    "The medical report data is invalid."
+                } catch (error: IOException) {
+                    error.message ?: "Could not save the medical report."
+                } catch (error: SecurityException) {
+                    "Android denied access to save the medical report."
+                }
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun createReportPdf(report: JSONObject): ByteArray {
+        val sections = report.optJSONArray("sections")
+            ?: throw JSONException("Medical report sections are missing.")
+        val document = PdfDocument()
+        try {
+            val output = ByteArrayOutputStream()
+            val pageWidth = 595
+            val pageHeight = 842
+            val margin = 42f
+            val bottom = pageHeight - 48f
+            val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.rgb(35, 32, 42)
+                textSize = 10f
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            }
+            val titlePaint = Paint(bodyPaint).apply {
+                color = android.graphics.Color.rgb(76, 29, 149)
+                textSize = 21f
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            }
+            val headingPaint = Paint(bodyPaint).apply {
+                color = android.graphics.Color.rgb(76, 29, 149)
+                textSize = 13f
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            }
+            val metaPaint = Paint(bodyPaint).apply {
+                color = android.graphics.Color.DKGRAY
+                textSize = 9f
+            }
+            var pageNumber = 0
+            var page: PdfDocument.Page? = null
+            var y = 0f
+
+            fun startPage() {
+                pageNumber++
+                page = document.startPage(
+                    PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create()
+                )
+                y = 48f
+                if (pageNumber > 1) {
+                    page?.canvas?.drawText("${report.optString("title", "Claife health report")} (continued)", margin, y, headingPaint)
+                    y += 24f
+                }
+            }
+
+            fun finishPage() {
+                val current = page ?: return
+                val footerPaint = Paint(metaPaint)
+                current.canvas.drawText("Claife · Personal health report · Page $pageNumber", margin, pageHeight - 24f, footerPaint)
+                document.finishPage(current)
+                page = null
+            }
+
+            fun addLine(text: String, paint: Paint, indent: Float = 0f) {
+                val lines = wrapPdfText(text, paint, pageWidth - margin * 2 - indent)
+                for (line in lines) {
+                    if (y + paint.textSize + 6f > bottom) {
+                        finishPage()
+                        startPage()
+                    }
+                    page?.canvas?.drawText(line, margin + indent, y + paint.textSize, paint)
+                    y += paint.textSize + 6f
+                }
+            }
+
+            startPage()
+            addLine(report.optString("title", "Claife health report"), titlePaint)
+            addLine("Period: ${report.optString("fromDate")} – ${report.optString("toDate")}", metaPaint)
+            addLine("Generated: ${report.optString("generatedAt")}", metaPaint)
+            y += 8f
+            for (index in 0 until sections.length()) {
+                val section = sections.optJSONObject(index) ?: continue
+                if (y + 22f > bottom) {
+                    finishPage()
+                    startPage()
+                }
+                y += 6f
+                addLine(section.optString("title", "Records"), headingPaint)
+                val lines: JSONArray = section.optJSONArray("lines") ?: JSONArray()
+                for (lineIndex in 0 until lines.length()) {
+                    addLine("• ${lines.optString(lineIndex)}", bodyPaint)
+                }
+            }
+            finishPage()
+            document.writeTo(output)
+            return output.toByteArray()
+        } finally {
+            document.close()
+        }
+    }
+
+    private fun wrapPdfText(text: String, paint: Paint, maxWidth: Float): List<String> {
+        var remaining = text.replace(Regex("\\s+"), " ").trim()
+        if (remaining.isEmpty()) return listOf("")
+        val wrapped = mutableListOf<String>()
+        while (remaining.isNotEmpty()) {
+            var count = paint.breakText(remaining, true, maxWidth, null)
+            if (count <= 0) count = 1
+            if (count < remaining.length) {
+                val space = remaining.lastIndexOf(' ', count - 1)
+                if (space > 0) count = space
+            }
+            wrapped += remaining.substring(0, count).trim()
+            remaining = remaining.substring(count).trimStart()
+        }
+        return wrapped
     }
 
     private companion object {

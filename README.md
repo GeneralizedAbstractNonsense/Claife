@@ -23,9 +23,9 @@ Claife is a personal health journal for nutrition, physical activity, medication
 
 ## Android
 
-The app includes date navigation, a daily food diary, food search and barcode scanning, ingredient-based recipes, daily and period nutrition summaries, walking-energy estimates, optional cycle tracking, weight history, medication reminders, dated blood-test records, profile-based metabolic estimates, shopping notes, and JSON/PDF exports. First-run setup supports step-by-step profile entry or importing an existing JSON backup. On upgrade, existing Room data is migrated into the WebView store once; the Room database is retained as the source for that migration.
+The app includes date navigation, a daily food diary, food search and barcode scanning, ingredient-based recipes, daily and period nutrition summaries, walking-energy estimates, optional cycle tracking, weight history, medication reminders, dated blood-test records, profile-based metabolic estimates, shopping notes, and PDF/JSON exports. The Profile screen creates a date-range medical PDF report; Android saves it to Downloads, while the web app opens a print view that can be saved as PDF. “Export full backup” creates a separate JSON file containing the profile and all saved history without a date filter. First-run setup supports step-by-step profile entry or importing an existing JSON backup. On upgrade, existing Room data is migrated into the WebView store once; the Room database is retained as the source for that migration.
 
-Build and unit tests run automatically in GitHub Actions on pushes and pull requests. The debug APK is uploaded as the `claife-android-debug` workflow artifact.
+Web domain tests, Android unit tests, and APK builds run automatically in GitHub Actions on pushes and pull requests. The debug APK is uploaded as the `claife-android-debug` workflow artifact.
 
 To build locally with Android SDK 35 installed:
 
@@ -39,7 +39,13 @@ The shared web interface is in [`web/`](./web/). GitHub Actions publishes it to 
 
 ## User experience
 
-The interface uses a vertically stacked layout, wrapped controls, large touch targets, safe-area spacing and full-screen mobile dialogs with back/close and swipe dismissal. The date strip supports browsing past and future days without a fixed endpoint. Cycle tracking is opt-in and does not predict periods or fertility. These are heuristic design choices informed by Apple’s [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/); no participant-based user study has been conducted.
+The interface uses a vertically stacked layout, wrapped controls, 44 px minimum touch targets, visible keyboard focus, safe-area spacing and full-screen mobile dialogs with back/close and swipe dismissal. The date strip supports browsing past and future days without a fixed endpoint. Cycle tracking is reachable from Home and Profile; it reports only intervals and durations calculated from dates the person recorded, distinguishes “not recorded” from “no bleeding,” and does not predict periods or fertility. These choices adapt the current, platform-wide Apple [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/), including [design principles](https://developer.apple.com/design/human-interface-guidelines/design-principles), [layout](https://developer.apple.com/design/human-interface-guidelines/layout), [accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility), [buttons](https://developer.apple.com/design/human-interface-guidelines/buttons), and [tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars), to a responsive web UI. The HIG is guidance, not a version-specific iOS 27 conformance checklist. No participant-based user study has been conducted.
+
+Run the web calculation, report, backup and markup tests with Node.js:
+
+```sh
+node --test tests/web-domain.test.js tests/web-markup.test.js
+```
 
 ## Privacy and health information
 

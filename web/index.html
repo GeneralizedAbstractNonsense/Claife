@@ -25,13 +25,17 @@
         <label class="calendar-picker" aria-label="Choose a date">Choose date<input id="calendar-date-picker" type="date"></label>
         <button class="calendar-nav" id="next-day" aria-label="Next day">›</button>
       </div>
-      <div class="day-strip" id="day-strip" aria-label="Choose a day"></div>
+      <div class="day-strip" id="day-strip" role="group" aria-label="Choose a day"></div>
       <h1 id="home-greeting">Your balance,<br><em>one day at a time.</em></h1>
       <article class="card balance">
         <div class="balance-heading"><span>Calories remaining</span><span class="pill" id="goal-label">Goal —</span></div>
         <strong class="big-number" id="remaining">—</strong>
-        <div class="progress"><span id="calorie-progress"></span></div>
+        <div class="progress" role="progressbar" aria-label="Calories consumed toward daily goal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="calorie-progress"></span></div>
         <div class="metrics"><div><small>Consumed</small><b id="eaten">0 kcal</b></div><div><small>Burned</small><b class="teal" id="burned">0 kcal</b></div><div><small>Goal</small><b id="goal">— kcal</b></div></div>
+      </article>
+      <article class="card cycle-home-card" id="cycle-home-card" hidden>
+        <div class="section-heading"><h2>Cycle tracking</h2><button class="text-button" id="open-cycle-tracker">Open log</button></div>
+        <p id="home-cycle-summary" class="muted" role="status"></p>
       </article>
       <div class="section-heading"><h2>Food diary</h2><button class="text-button" data-open="food-picker-dialog">＋ Food</button></div>
       <div id="diary-list" class="stack"></div>
@@ -68,25 +72,26 @@
       <p class="eyebrow">PROFILE · HEALTH</p><h1 id="profile-greeting">Know your<br><em>progress.</em></h1>
       <article class="card"><div class="section-heading"><h2>Energy needs</h2><button class="text-button" data-open="profile-dialog">Edit</button></div><div id="profile-summary"></div></article>
       <article class="card"><h2>Biological & hormonal profile</h2><p class="muted">Optional estimate settings. They are not a diagnosis or treatment recommendation.</p><div id="clinical-profile-fields"></div></article>
-      <article class="card cycle-card">
+      <article class="card cycle-card" id="cycle-card">
         <div class="section-heading"><h2>Cycle tracking</h2></div>
-        <p class="muted">Optional and private on this device. Log only what feels useful; Claife does not predict periods or fertility.</p>
+        <p class="muted">Optional and private on this device. Log only what feels useful. Cycles vary; this is a personal record, not medical advice or a contraception method.</p>
         <label class="check-row cycle-enable"><input id="cycle-enabled" type="checkbox"> Enable cycle tracking</label>
         <div id="cycle-tracker-fields"></div>
       </article>
       <div id="cycle-history" class="stack"></div>
-      <article class="card"><div class="section-heading"><h2>Weight over time</h2><button class="text-button teal" data-open="weight-dialog">＋ Weight</button></div><div class="chart" id="weight-chart"></div></article>
+      <article class="card"><div class="section-heading"><h2>Weight over time</h2><button class="text-button teal" data-open="weight-dialog">＋ Weight</button></div><div class="chart" id="weight-chart" role="img" aria-label="Weight history chart"></div></article>
       <div class="section-heading"><h2>Medication</h2><button class="text-button" data-open="med-dialog">＋ Add</button></div><div id="profile-meds" class="stack"></div>
       <div class="section-heading"><h2>Blood tests</h2><button class="text-button" data-open="blood-test-dialog">＋ Result</button></div>
       <div id="blood-test-list" class="stack"></div>
       <div class="section-heading"><h2>Export your data</h2></div>
-      <article class="card export-row"><label>Period<select id="export-period"><option value="7">Weekly</option><option value="14">Biweekly</option><option value="30">Monthly</option><option value="60">Bimonthly</option><option value="90">Quarterly</option><option value="180">Half-yearly</option><option value="365">Yearly</option></select></label><button class="button" id="export-json">Export JSON</button></article>
+      <article class="card export-row report-export"><div><strong>Medical report (PDF)</strong><small class="muted">A readable summary for your selected period.</small></div><label>Report period<select id="report-period"><option value="7">Weekly</option><option value="14">Biweekly</option><option value="30" selected>Monthly</option><option value="60">Bimonthly</option><option value="90">Quarterly</option><option value="180">Half-yearly</option><option value="365">Yearly</option></select></label><button class="button" id="export-pdf">Export PDF</button></article>
+      <article class="card export-row"><div><strong>Complete backup</strong><small class="muted">Includes your profile and all saved history, with no date limit.</small></div><button class="button" id="export-json">Export full backup</button></article>
     </section>
   </main>
   <nav class="bottom-nav" aria-label="Main navigation">
-    <button class="nav-item selected" data-tab="home"><span>⌂</span>Home</button>
-    <button class="nav-item" data-tab="nutrition"><span>◉</span>Nutrition</button>
-    <button class="nav-item" data-tab="profile"><span>♡</span>Profile</button>
+    <button class="nav-item selected" data-tab="home" aria-current="page"><span aria-hidden="true">⌂</span>Home</button>
+    <button class="nav-item" data-tab="nutrition"><span aria-hidden="true">◉</span>Nutrition</button>
+    <button class="nav-item" data-tab="profile"><span aria-hidden="true">♡</span>Profile</button>
   </nav>
 
   <div class="scrim" id="scrim"></div>
@@ -105,7 +110,7 @@
   <dialog id="food-amount-dialog"><form method="dialog" id="food-amount-form"><div class="dialog-head"><button type="button" class="icon-button dialog-close" aria-label="Back">←</button><h2 id="food-amount-title">Add food</h2></div><label>Amount (g)<input name="grams" type="number" min=".1" step="any" value="100" required></label><label>Meal<select name="meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select></label><details class="optional-details"><summary>Add meal times (optional)</summary><div class="form-grid"><label>Start time<input name="mealStartTime" type="time"></label><label>End time<input name="mealEndTime" type="time"></label></div></details><button class="button full" type="submit">Add to diary</button></form></dialog>
   <dialog id="barcode-dialog"><div class="dialog-head"><h2>Scan package</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><video id="barcode-video" playsinline></video><p class="muted" id="barcode-message">Point the camera at a product barcode.</p></dialog>
   <dialog id="walk-dialog"><form method="dialog" id="walk-form"><div class="dialog-head"><h2>Log a walk</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><div class="form-grid"><label>Distance (km)<input name="distance" type="number" min=".01" step="any" required></label><label>Duration (min)<input name="duration" type="number" min="1" step="any" required></label><label>Elevation gain (m)<input name="elevation" type="number" min="0" step="any" value="0"></label><label>Steps<input name="steps" type="number" min="0" step="1" value="0"></label></div><p class="muted small">ACSM estimate based on recorded weight, speed and incline.</p><button class="button full" type="submit">Save activity</button></form></dialog>
-  <dialog id="profile-dialog"><form method="dialog" id="profile-form"><div class="dialog-head"><h2>Profile and goals</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><div class="form-grid"><label>Your name<input name="name" maxlength="60"></label><label>Age<input name="age" type="number" min="13" max="120" required></label><label>Sex for this estimate<select name="sex"><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option></select></label><label>Height (cm)<input name="height" type="number" min="100" step="any" required></label><label>Weight (kg)<input name="weight" type="number" min="25" step="any" required></label><label>Target (kg)<input name="target" type="number" min="25" step="any" required></label><label>Plan<select name="plan"><option value="sustainable">Sustainable</option><option value="manual">Manual calorie limit</option></select></label><label>Calorie limit<input name="limit" type="number" min="800" value="1800"></label></div><button class="button full" type="submit">Save profile</button></form></dialog>
+  <dialog id="profile-dialog"><form method="dialog" id="profile-form"><div class="dialog-head"><h2>Profile and goals</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><div class="form-grid"><label>Your name<input name="name" maxlength="60"></label><label>Age<input name="age" type="number" min="13" max="120" required></label><label>Sex for this estimate<select name="sex"><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option></select></label><label>Height (cm)<input name="height" type="number" min="100" step="any" required></label><label>Weight (kg)<input name="weight" type="number" min="25" step="any" required></label><label id="profile-target-field">Target weight (kg)<input name="target" type="number" min="25" step="any"></label><label>Goal<select name="plan"><option value="maintain">Maintain current weight</option><option value="lose">Lose weight gradually</option><option value="manual">Set calorie target manually</option></select></label><label id="profile-limit-field">Daily calorie target<input name="limit" type="number" min="800" value="1800"></label></div><p id="profile-goal-help" class="muted" aria-live="polite"></p><button class="button full" type="submit">Save profile</button></form></dialog>
   <dialog id="weight-dialog"><form method="dialog" id="weight-form"><div class="dialog-head"><h2>Log weight</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><label>Weight (kg)<input name="weight" type="number" min="25" step="any" required></label><button class="button full" type="submit">Save</button></form></dialog>
   <dialog id="med-dialog"><form method="dialog" id="med-form"><div class="dialog-head"><h2>Medication reminder</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><label>Medicine or vitamin<input name="name" required></label><div class="form-grid"><label>Dosage<input name="dosage" required></label><label>Frequency<input name="frequency" value="Daily" required></label></div><button class="button full" type="submit">Save reminder</button></form></dialog>
   <dialog id="blood-test-dialog"><form method="dialog" id="blood-test-form"><div class="dialog-head"><h2>Blood test result</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><label>Test<input name="name" required placeholder="e.g. Ferritin"></label><div class="form-grid"><label>Value<input name="value" type="number" step="any" required></label><label>Unit<input name="unit" required placeholder="e.g. ng/mL"></label><label>Lab range minimum<input name="min" type="number" step="any" required></label><label>Lab range maximum<input name="max" type="number" step="any" required></label></div><label>Date and time<input name="datetime" type="datetime-local" required></label><button class="button full" type="submit">Save result</button></form></dialog>
@@ -113,6 +118,7 @@
   <dialog id="recipe-dialog"><form method="dialog" id="recipe-form"><div class="dialog-head"><h2>Create recipe</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><label>Name<input name="name" required></label><label>Find a saved food<input id="recipe-food-search" type="search" placeholder="Search by name…"></label><div id="recipe-food-picker" class="stack picker-list"></div><h3>Ingredients</h3><div id="recipe-ingredients" class="stack"></div><button class="button full" type="submit" id="save-recipe" disabled>Save recipe</button></form></dialog>
   <dialog id="recipe-amount-dialog"><form method="dialog" id="recipe-amount-form"><div class="dialog-head"><button type="button" class="icon-button dialog-close" aria-label="Back">←</button><h2 id="recipe-amount-title">Add recipe</h2></div><label>Amount in this meal (g)<input name="grams" type="number" min=".1" step="any" value="100" required></label><label>Meal<select name="meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select></label><details class="optional-details"><summary>Add meal times (optional)</summary><div class="form-grid"><label>Start time<input name="mealStartTime" type="time"></label><label>End time<input name="mealEndTime" type="time"></label></div></details><button class="button full" type="submit">Add to diary</button></form></dialog>
   <div class="toast" id="toast" role="status"></div>
+  <script src="./domain.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
