@@ -2,11 +2,11 @@ package com.claife.domain
 
 import com.claife.data.UserProfileEntity
 import com.claife.data.WalkingSessionEntity
-import kotlin.math.max
+import kotlin.math.roundToInt
 
 data class EnergySummary(
-    val bmr: Int,
-    val tdee: Int,
+    val bmr: Int?,
+    val tdee: Int?,
     val activityLabel: String,
     val averageWalkingMinutesPerDay: Double
 )
@@ -18,7 +18,11 @@ object HealthCalculations {
         durationMinutes: Double,
         elevationGainMeters: Double
     ): Double {
-        require(weightKg > 0.0 && distanceKm > 0.0 && durationMinutes > 0.0)
+        require(
+            weightKg.isFinite() && distanceKm.isFinite() && durationMinutes.isFinite() &&
+                elevationGainMeters.isFinite() && weightKg > 0.0 && distanceKm > 0.0 &&
+                durationMinutes > 0.0 && elevationGainMeters >= 0.0
+        )
         val speedMetersPerMinute = distanceKm * 1000.0 / durationMinutes
         val grade = if (distanceKm > 0.0) {
             (elevationGainMeters / (distanceKm * 1000.0)).coerceAtLeast(0.0)
@@ -26,8 +30,8 @@ object HealthCalculations {
             0.0
         }
         val oxygenCost = 3.5 + 0.1 * speedMetersPerMinute + 1.8 * speedMetersPerMinute * grade
-        val mets = oxygenCost / 3.5
-        return mets * 3.5 * weightKg / 200.0 * durationMinutes
+        val netOxygenCost = (oxygenCost - 3.5).coerceAtLeast(0.0)
+        return netOxygenCost * weightKg / 200.0 * durationMinutes
     }
 
     fun energySummary(
@@ -35,22 +39,23 @@ object HealthCalculations {
         recentWalks: List<WalkingSessionEntity>
     ): EnergySummary {
         val bmr = ClinicalMetabolismCalculator.calculate(profile).bmrKcal
-        val minutesPerDay = recentWalks.sumOf { it.durationMinutes } / 7.0
-        val activity = when {
-            minutesPerDay < 10 -> "Sedentary"
-            minutesPerDay < 30 -> "Light"
-            minutesPerDay < 60 -> "Moderate"
-            else -> "Active"
+        val validWalks = recentWalks.filter {
+            it.durationMinutes.isFinite() && it.durationMinutes > 0.0 &&
+                it.caloriesBurned.isFinite() && it.caloriesBurned >= 0.0
         }
-        val averageWalkingCalories = recentWalks.sumOf { it.caloriesBurned } / 7.0
-        val tdee = (bmr * 1.2 + averageWalkingCalories).toInt()
+        val minutesPerDay = validWalks.sumOf { it.durationMinutes } / 7.0
+        val activity = if (validWalks.isEmpty()) "No walks logged in the period"
+            else "${validWalks.size} walk sessions logged in the period"
+        val averageWalkingCalories = validWalks.sumOf { it.caloriesBurned } / 7.0
+        val tdee = bmr?.let { (it * 1.2 + averageWalkingCalories).roundToInt() }
         return EnergySummary(bmr, tdee, activity, minutesPerDay)
     }
 
-    fun calorieGoal(profile: UserProfileEntity, summary: EnergySummary): Int {
+    fun calorieGoal(profile: UserProfileEntity, summary: EnergySummary): Int? {
         if (!profile.sustainablePlan) return profile.calorieLimit
-        val healthyFloor = if (ClinicalMetabolismCalculator.calculate(profile).referenceProfile == "M") 1500 else 1200
-        val sustainableDeficit = max(200, (summary.tdee * 0.15).toInt()).coerceAtMost(500)
-        return (summary.tdee - sustainableDeficit).coerceAtLeast(healthyFloor)
+        val tdee = summary.tdee ?: return null
+        if (profile.targetWeightKg >= profile.weightKg) return tdee
+        if (profile.age < 18) return null
+        return (tdee - (tdee * 0.1).roundToInt().coerceAtMost(500)).coerceAtLeast(1)
     }
 }

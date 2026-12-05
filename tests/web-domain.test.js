@@ -2,6 +2,13 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   dailyCalorieTarget,
+  clinicalBmrEstimate,
+  analyzeNutrients,
+  openFoodFactsNutrients,
+  openFoodFactsEnergy,
+  walkingCalories,
+  walkingActivitySummary,
+  labRangeStatus,
   cycleStatistics,
   fullBackup,
   isValidDateKey,
@@ -9,34 +16,109 @@ const {
   buildMedicalReport
 } = require("../web/domain.js");
 
-test("maintenance uses TDEE while weight loss applies a bounded deficit", () => {
+test("maintenance follows the estimate and weight loss uses a modest capped planning deficit", () => {
   assert.deepEqual(
     dailyCalorieTarget({ plan: "maintain" }, 2200, "F"),
     { mode: "maintain", calories: 2200 }
   );
   assert.deepEqual(
-    dailyCalorieTarget({ plan: "lose" }, 2200, "F"),
-    { mode: "lose", calories: 1870 }
+    dailyCalorieTarget({ plan: "lose", age: 30 }, 2200, "F"),
+    { mode: "lose", calories: 1980, warning: "Planning estimate only; not a medical prescription." }
   );
 });
 
 test("legacy sustainable profiles infer maintenance or loss from target weight", () => {
   assert.equal(dailyCalorieTarget({ plan: "sustainable", weight: 70, target: 70 }, 2200, "F").calories, 2200);
-  assert.equal(dailyCalorieTarget({ plan: "sustainable", weight: 70, target: 60 }, 2200, "F").calories, 1870);
+  assert.equal(dailyCalorieTarget({ plan: "sustainable", age: 30, weight: 70, target: 60 }, 2200, "F").calories, 1980);
 });
 
-test("weight-loss deficit stays within its minimum and maximum bounds", () => {
-  assert.equal(dailyCalorieTarget({ plan: "lose" }, 1300, "F").calories, 1200);
-  assert.equal(dailyCalorieTarget({ plan: "lose" }, 9000, "F").calories, 8500);
+test("weight-loss target has no universal calorie floor", () => {
+  assert.equal(dailyCalorieTarget({ plan: "lose", age: 30 }, 1300, "F").calories, 1170);
+  assert.equal(dailyCalorieTarget({ plan: "lose", age: 30 }, 9000, "F").calories, 8500);
 });
 
-test("manual calorie target is respected and invalid energy inputs are rejected", () => {
+test("manual goal does not require TDEE while automatic goals remain unavailable without it", () => {
   assert.deepEqual(
     dailyCalorieTarget({ plan: "manual", limit: 1750 }, 2200, "M"),
     { mode: "manual", calories: 1750 }
   );
   assert.throws(() => dailyCalorieTarget({ plan: "manual", limit: 0 }, 2200, "F"), RangeError);
-  assert.throws(() => dailyCalorieTarget({ plan: "maintain" }, 0, "F"), RangeError);
+  assert.deepEqual(dailyCalorieTarget({ plan: "manual", limit: 1750 }, null), { mode: "manual", calories: 1750 });
+  assert.equal(dailyCalorieTarget({ plan: "maintain" }, null).calories, null);
+  assert.equal(dailyCalorieTarget({ plan: "lose", age: 17 }, 2200).calories, null);
+});
+
+test("BMR estimate requires an explicit adult equation coefficient; body-fat equation takes priority", () => {
+  assert.equal(clinicalBmrEstimate({ age: 30, weight: 70, height: 170, sex: "female" }).bmr, 1452);
+  assert.equal(clinicalBmrEstimate({ age: 30, weight: 70, height: 170, sex: "male" }).bmr, 1618);
+  assert.equal(clinicalBmrEstimate({ age: 30, weight: 70, height: 170, sex: "other", isTrans: true, isOnHormones: true }).bmr, null);
+  assert.equal(clinicalBmrEstimate({ age: 17, weight: 70, height: 170, sex: "female" }).bmr, null);
+  const withBodyFat = clinicalBmrEstimate({ age: 30, weight: 70, height: 170, sex: "", bodyFatPercent: 25 });
+  assert.equal(withBodyFat.bmr, 1504);
+  assert.equal(withBodyFat.formula, "Katch–McArdle");
+  assert.equal(clinicalBmrEstimate({ age: 30, weight: 70, sex: "", bodyFatPercent: 25 }).bmr, 1504);
+});
+
+test("nutrient analysis tracks data completeness and preserves explicit zero values", () => {
+  const values = analyzeNutrients([
+    { protein: 3, iron: null },
+    { protein: 2, iron: 0 }
+  ]);
+  assert.deepEqual(
+    (({ total, knownCount, entryCount }) => ({ total, knownCount, entryCount }))(values.find(value => value.key === "protein")),
+    { total: 5, knownCount: 2, entryCount: 2 }
+  );
+  assert.deepEqual(
+    (({ total, knownCount, entryCount }) => ({ total, knownCount, entryCount }))(values.find(value => value.key === "iron")),
+    { total: 0, knownCount: 1, entryCount: 2 }
+  );
+  assert.equal(values.find(value => value.key === "calcium").total, null);
+});
+
+test("barcode nutrition maps macronutrients and converts labelled mineral units without guessing", () => {
+  const mapped = openFoodFactsNutrients({
+    proteins_100g: 12, proteins_unit: "g",
+    carbohydrates_100g: 25, carbohydrates_unit: "g",
+    sodium_100g: 0.4, sodium_unit: "g",
+    "vitamin-b12_100g": 2, "vitamin-b12_unit": "µg",
+    iron_100g: 3
+  });
+  assert.equal(mapped.protein, 12);
+  assert.equal(mapped.carbs, 25);
+  assert.equal(mapped.sodium, 400);
+  assert.equal(mapped.vitaminB12, 2);
+  assert.equal(mapped.iron, null);
+  assert.throws(() => openFoodFactsNutrients(null), TypeError);
+  assert.equal(openFoodFactsEnergy({ "energy-kcal_100g": 250 }), 250);
+  assert.equal(openFoodFactsEnergy({ energy_100g: 4184, energy_unit: "kJ" }), 1000);
+  assert.equal(openFoodFactsEnergy({ energy_100g: 250, energy_unit: "kcal" }), 250);
+  assert.equal(openFoodFactsEnergy({ energy_100g: 250 }), null);
+});
+
+test("walking calorie estimate is net of resting energy and validates input", () => {
+  const net = walkingCalories(70, 5, 60, 0);
+  assert.ok(net > 0);
+  const gross = (3.5 + 0.1 * (5000 / 60)) * 70 / 200 * 60;
+  assert.ok(net < gross);
+  assert.throws(() => walkingCalories(0, 5, 60, 0), RangeError);
+  assert.throws(() => walkingCalories(70, 5, 60, -1), RangeError);
+});
+
+test("activity summary reports only recorded walks without classifying the person", () => {
+  const empty = walkingActivitySummary([], "2026-03-10");
+  assert.equal(empty.minutes, 0);
+  assert.match(empty.label, /No walks logged/);
+  const logged = walkingActivitySummary([{ date: "2026-03-10", duration: 30 }], "2026-03-10");
+  assert.equal(logged.minutes, 30);
+  assert.match(logged.label, /walk session.*logged/);
+});
+
+test("blood-test range status requires complete, ordered lab reference values", () => {
+  assert.equal(labRangeStatus(0, 0, 0), true);
+  assert.equal(labRangeStatus(5, 1, 4), false);
+  assert.equal(labRangeStatus(5, null, 8), null);
+  assert.equal(labRangeStatus(5, "", 8), null);
+  assert.equal(labRangeStatus(5, 9, 8), null);
 });
 
 test("weight history replaces a date instead of keeping duplicate entries", () => {
@@ -117,7 +199,7 @@ test("full backup contains unfiltered history and independent copies of every da
     note: "Keep"
   };
   const backup = fullBackup(state, "2026-01-01T00:00:00.000Z");
-  assert.equal(backup.version, 3);
+  assert.equal(backup.version, 4);
   assert.equal(backup.exportedAt, "2026-01-01T00:00:00.000Z");
   assert.equal(backup.selectedDate, "2026-01-01");
   assert.equal(backup.diary[0].date, "2019-01-01");
@@ -136,9 +218,9 @@ test("full backup contains unfiltered history and independent copies of every da
   assert.equal(state.foods[0].id, "food-1");
 });
 
-test("medical report applies the selected range and includes clinical and dated records", () => {
+test("medical report includes recorded nutrition, provenance fields and dated records without turning unknown into zero", () => {
   const state = {
-    profile: { name: "Rae", age: 32, weight: 70, biologicalSelection: "F", isTrans: true, isOnHormones: true },
+    profile: { name: "Rae", age: 32, weight: 70, biologicalSelection: "F", isTrans: true, isOnHormones: true, dietaryPattern: "vegan", bloodGroup: "O+", allergies: ["Peanuts"] },
     diary: [
       { date: "2026-03-01", meal: "Lunch", name: "Recipe", grams: 180, calories: 300, protein: 20, carbs: 30, fat: 10, fiber: 5 },
       { date: "2026-02-28", meal: "Breakfast", name: "Old food", grams: 50, calories: 100 }
@@ -153,14 +235,16 @@ test("medical report applies the selected range and includes clinical and dated 
   };
   const report = buildMedicalReport(state, "2026-03-01", "2026-03-07", {
     goalMode: "maintain", goal: 2100, bmr: 1400, tdee: 2100, formula: "Mifflin–St Jeor",
-    referenceProfile: "F", iron: 8, monthsOnHormones: 12
+    referenceProfile: "Female Mifflin coefficient", monthsOnHormones: 12
   }, "2026-03-07T12:00:00.000Z");
   assert.equal(report.fromDate, "2026-03-01");
   assert.equal(report.generatedAt, "2026-03-07T12:00:00.000Z");
   assert.match(report.sections[0].lines.join("\n"), /Hormone therapy: true/);
+  assert.match(report.sections[0].lines.join("\n"), /Diet pattern: vegan · Blood group: O\+ · Allergies \(self-reported\): Peanuts/);
   const diaryLines = report.sections.find(section => section.title === "Food diary").lines.join("\n");
-  assert.match(diaryLines, /Period totals: 300 kcal/);
+  assert.match(diaryLines, /Recorded totals \(known values only\): Energy: 300 kcal/);
   assert.match(diaryLines, /Recipe/);
+  assert.match(diaryLines, /Vitamin B12: not reported \(0\/1 food records\)/);
   assert.doesNotMatch(diaryLines, /Old food/);
   assert.match(report.sections.find(section => section.title === "Blood tests").lines.join("\n"), /Ferritin/);
   assert.match(report.sections.find(section => section.title === "Medication and supplements").lines.join("\n"), /Taken/);

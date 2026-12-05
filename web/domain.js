@@ -1,5 +1,37 @@
 (() => {
   const DAY_MS = 24 * 60 * 60 * 1000;
+  const NUTRIENTS = Object.freeze([
+    { key: "calories", label: "Energy", unit: "kcal", group: "energy" },
+    { key: "protein", label: "Protein", unit: "g", group: "macro" },
+    { key: "carbs", label: "Carbohydrate", unit: "g", group: "macro" },
+    { key: "fat", label: "Total fat", unit: "g", group: "macro" },
+    { key: "fiber", label: "Fibre", unit: "g", group: "macro" },
+    { key: "saturatedFat", label: "Saturated fat", unit: "g", group: "other" },
+    { key: "sugars", label: "Sugars", unit: "g", group: "other" },
+    { key: "sodium", label: "Sodium", unit: "mg", group: "other" },
+    { key: "potassium", label: "Potassium", unit: "mg", group: "mineral" },
+    { key: "calcium", label: "Calcium", unit: "mg", group: "mineral" },
+    { key: "iron", label: "Iron", unit: "mg", group: "mineral" },
+    { key: "magnesium", label: "Magnesium", unit: "mg", group: "mineral" },
+    { key: "zinc", label: "Zinc", unit: "mg", group: "mineral" },
+    { key: "iodine", label: "Iodine", unit: "µg", group: "mineral" },
+    { key: "selenium", label: "Selenium", unit: "µg", group: "mineral" },
+    { key: "vitaminA", label: "Vitamin A", unit: "µg", group: "vitamin" },
+    { key: "vitaminC", label: "Vitamin C", unit: "mg", group: "vitamin" },
+    { key: "vitaminD", label: "Vitamin D", unit: "µg", group: "vitamin" },
+    { key: "vitaminE", label: "Vitamin E", unit: "mg", group: "vitamin" },
+    { key: "vitaminB12", label: "Vitamin B12", unit: "µg", group: "vitamin" },
+    { key: "folate", label: "Folate", unit: "µg", group: "vitamin" }
+  ]);
+  const MICRONUTRIENTS = Object.freeze(NUTRIENTS.filter(item => ["mineral", "vitamin"].includes(item.group)));
+  const OPEN_FOOD_FACTS_KEYS = Object.freeze({
+    protein: "proteins", carbs: "carbohydrates", fat: "fat", fiber: "fiber",
+    saturatedFat: "saturated-fat", sugars: "sugars", sodium: "sodium",
+    potassium: "potassium", calcium: "calcium", iron: "iron", magnesium: "magnesium",
+    zinc: "zinc", iodine: "iodine", selenium: "selenium", vitaminA: "vitamin-a",
+    vitaminC: "vitamin-c", vitaminD: "vitamin-d", vitaminE: "vitamin-e",
+    vitaminB12: "vitamin-b12", folate: "folates"
+  });
 
   function dateOrdinal(value) {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ""));
@@ -11,6 +43,125 @@
       parsed.getUTCDate() === Number(match[3]) ? ordinal : null;
   }
   const isValidDateKey = value => dateOrdinal(value) !== null;
+
+  function clinicalBmrEstimate(profile) {
+    const weight = Number(profile.weight), age = Number(profile.age), height = Number(profile.height);
+    if (!(Number.isFinite(weight) && weight > 0 && age >= 18 && Number.isFinite(age))) {
+      return { bmr: null, formula: null, reason: "Energy equations in this app are not intended for people under 18 or incomplete profiles." };
+    }
+    const bodyFat = Number(profile.bodyFatPercent);
+    if (Number.isFinite(bodyFat) && bodyFat > 0 && bodyFat < 100) {
+      return { bmr: Math.round(370 + 21.6 * weight * (1 - bodyFat / 100)), formula: "Katch–McArdle", reason: "" };
+    }
+    if ((profile.sex === "female" || profile.sex === "male") && Number.isFinite(height) && height > 0) {
+      const offset = profile.sex === "female" ? -161 : 5;
+      return {
+        bmr: Math.round(10 * weight + 6.25 * height - 5 * age + offset),
+        formula: "Mifflin–St Jeor",
+        reason: ""
+      };
+    }
+    return {
+      bmr: null,
+      formula: null,
+      reason: "Select an equation coefficient only if appropriate for you; otherwise use a clinician-guided estimate."
+    };
+  }
+
+  function analyzeNutrients(entries) {
+    if (!Array.isArray(entries)) throw new TypeError("Nutrient records must be an array.");
+    return NUTRIENTS.map(nutrient => {
+      const values = entries.map(entry => {
+        const value = entry[nutrient.key];
+        return value === null || value === undefined || value === "" || !Number.isFinite(Number(value))
+          ? null
+          : Number(value);
+      });
+      const known = values.filter(value => value !== null);
+      const total = known.reduce((sum, value) => sum + value, 0);
+      return {
+        ...nutrient,
+        total: known.length ? total : null,
+        knownCount: known.length,
+        entryCount: entries.length
+      };
+    });
+  }
+
+  function openFoodFactsNutrients(nutriments) {
+    if (!nutriments || typeof nutriments !== "object" || Array.isArray(nutriments)) {
+      throw new TypeError("Open Food Facts nutrients must be an object.");
+    }
+    const factors = {
+      g: { g: 1, mg: 1000, "µg": 1_000_000 },
+      mg: { g: 0.001, mg: 1, "µg": 1000 },
+      "µg": { g: 0.000001, mg: 0.001, "µg": 1 }
+    };
+    return Object.fromEntries(NUTRIENTS.filter(item => item.group !== "energy").map(item => {
+      const sourceKey = OPEN_FOOD_FACTS_KEYS[item.key];
+      const raw = sourceKey ? nutriments[`${sourceKey}_100g`] : null;
+      const value = raw === null || raw === undefined || String(raw).trim() === "" ? null : Number(raw);
+      const unit = String(sourceKey ? nutriments[`${sourceKey}_unit`] || "" : "")
+        .toLocaleLowerCase().replace("μ", "µ");
+      const factor = factors[unit]?.[item.unit];
+      return [item.key, Number.isFinite(value) && value >= 0 && factor !== undefined ? value * factor : null];
+    }));
+  }
+
+  function openFoodFactsEnergy(nutriments) {
+    if (!nutriments || typeof nutriments !== "object" || Array.isArray(nutriments)) {
+      throw new TypeError("Open Food Facts nutrients must be an object.");
+    }
+    const kcal = nutriments["energy-kcal_100g"];
+    if (kcal !== null && kcal !== undefined && String(kcal).trim() !== "") {
+      const value = Number(kcal);
+      return Number.isFinite(value) && value >= 0 ? value : null;
+    }
+    const energy = nutriments.energy_100g;
+    if (energy === null || energy === undefined || String(energy).trim() === "") return null;
+    const value = Number(energy);
+    if (!Number.isFinite(value) || value < 0) return null;
+    const unit = String(nutriments.energy_unit || "").toLocaleLowerCase();
+    return unit === "kj" ? value / 4.184 : unit === "kcal" ? value : null;
+  }
+
+  function walkingCalories(weightKg, distanceKm, durationMinutes, elevationGainMeters = 0) {
+    if (![weightKg, distanceKm, durationMinutes, elevationGainMeters].every(Number.isFinite) ||
+        weightKg <= 0 || distanceKm <= 0 || durationMinutes <= 0 || elevationGainMeters < 0) {
+      throw new RangeError("Walking estimates need positive weight, distance and duration, and non-negative elevation.");
+    }
+    const speed = distanceKm * 1000 / durationMinutes;
+    const grade = elevationGainMeters / (distanceKm * 1000);
+    const grossOxygenCost = 3.5 + 0.1 * speed + 1.8 * speed * grade;
+    const netOxygenCost = Math.max(0, grossOxygenCost - 3.5);
+    return Math.round(netOxygenCost * weightKg / 200 * durationMinutes);
+  }
+
+  function walkingActivitySummary(walks, toDate) {
+    if (!Array.isArray(walks) || !isValidDateKey(toDate)) {
+      throw new TypeError("Walking history and a valid reference date are required.");
+    }
+    const end = dateOrdinal(toDate);
+    const recent = walks.filter(walk => {
+      const date = dateOrdinal(walk.date);
+      return date !== null && date <= end && date > end - 7 * DAY_MS &&
+        Number.isFinite(Number(walk.duration)) && Number(walk.duration) > 0;
+    });
+    return {
+      sessions: recent.length,
+      daysWithLoggedWalks: new Set(recent.map(walk => walk.date)).size,
+      minutes: recent.reduce((sum, walk) => sum + Number(walk.duration), 0),
+      label: recent.length ? `${recent.length} walk session${recent.length === 1 ? "" : "s"} logged in 7 days` : "No walks logged in 7 days"
+    };
+  }
+
+  function labRangeStatus(value, minimum, maximum) {
+    const parse = input => input !== null && input !== undefined && String(input).trim() !== "" &&
+      Number.isFinite(Number(input)) ? Number(input) : null;
+    const result = parse(value), min = parse(minimum), max = parse(maximum);
+    if (result === null || min === null || max === null || min > max) return null;
+    return result >= min && result <= max;
+  }
 
   function upsertWeightEntry(entries, date, weight) {
     if (!Array.isArray(entries)) throw new TypeError("Weight history must be an array.");
@@ -28,7 +179,6 @@
   }
 
   function dailyCalorieTarget(profile, tdee, referenceProfile) {
-    if (!Number.isFinite(tdee) || tdee <= 0) throw new RangeError("TDEE must be a positive finite number.");
     const currentWeight = Number(profile.weight);
     const targetWeight = Number(profile.target);
     const mode = ["maintain", "lose", "manual"].includes(profile.plan)
@@ -43,10 +193,15 @@
       }
       return { mode, calories: Math.round(manualTarget) };
     }
+    if (!Number.isFinite(tdee) || tdee <= 0) {
+      return { mode, calories: null, warning: "An energy estimate is not available; set a manual goal or complete the optional estimate profile." };
+    }
+    if (mode === "lose" && (!Number.isFinite(Number(profile.age)) || Number(profile.age) < 18)) {
+      return { mode, calories: null, warning: "Weight-loss calorie targets are not estimated for people under 18." };
+    }
     if (mode === "maintain") return { mode, calories: Math.round(tdee) };
-    const floor = referenceProfile === "M" ? 1500 : 1200;
-    const deficit = Math.min(500, Math.max(200, Math.round(tdee * 0.15)));
-    return { mode, calories: Math.max(floor, Math.round(tdee - deficit)) };
+    const deficit = Math.min(500, Math.round(tdee * 0.1));
+    return { mode, calories: Math.round(tdee - deficit), warning: "Planning estimate only; not a medical prescription." };
   }
 
   function cycleStatistics(entries, asOfDate) {
@@ -87,7 +242,7 @@
     const copy = value => JSON.parse(JSON.stringify(value));
     return {
       format: "claife-full-backup",
-      version: 3,
+      version: 4,
       exportedAt,
       selectedDate: state.selectedDate,
       profile: copy(state.profile),
@@ -113,28 +268,33 @@
     const profile = state.profile || {};
     const inRange = date => isValidDateKey(date) && date >= fromDate && date <= toDate;
     const list = key => Array.isArray(state[key]) ? state[key] : [];
-    const number = value => Number.isFinite(Number(value)) ? Number(value) : 0;
+    const number = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value))
+      ? Number(value)
+      : null;
+    const display = (value, unit = "") => {
+      const parsed = number(value);
+      return parsed === null ? "Not reported" : `${parsed}${unit ? ` ${unit}` : ""}`;
+    };
     const timeRange = (start, end) => start || end ? `${start || "—"}–${end || "—"}` : "";
     const diary = list("diary").filter(item => inRange(item.date)).sort((a, b) => a.date.localeCompare(b.date));
-    const nutritionTotals = diary.reduce((total, item) => ({
-      calories: total.calories + number(item.calories),
-      protein: total.protein + number(item.protein),
-      carbs: total.carbs + number(item.carbs),
-      fat: total.fat + number(item.fat),
-      fiber: total.fiber + number(item.fiber)
-    }), { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 });
+    const nutritionTotals = analyzeNutrients(diary);
+    const allergyList = Array.isArray(profile.allergies)
+      ? profile.allergies.filter(Boolean).join(", ")
+      : String(profile.allergies || "");
+    const allergySummary = [allergyList, profile.otherAllergies].filter(Boolean).join(", ") || "Not recorded";
     const sections = [
       {
         title: "Profile and estimates",
         lines: [
           `Name: ${profile.name || "Not provided"}`,
           `Age: ${profile.age ?? "Not provided"} · Sex for estimate: ${profile.sex || "Not specified"} · Height: ${profile.height ?? "Not provided"} cm · Current weight: ${profile.weight ?? "Not provided"} kg · Target: ${profile.target ?? "Not provided"} kg`,
-          `Goal: ${estimates.goalMode || profile.plan || "Not specified"} · Daily target: ${number(estimates.goal)} kcal`,
-          `BMR: ${number(estimates.bmr)} kcal/day (${estimates.formula || "estimate"}) · TDEE: ${number(estimates.tdee)} kcal/day`,
-          `Reference profile used: ${estimates.referenceProfile || "Not specified"} · Iron reference: ${number(estimates.iron)} mg/day`,
+          `Diet pattern: ${profile.dietaryPattern || "Not specified"} · Blood group: ${profile.bloodGroup || "Not recorded"} · Allergies (self-reported): ${allergySummary}`,
+          `Goal: ${estimates.goalMode || profile.plan || "Not specified"} · Daily target: ${estimates.goal == null ? "Not calculated" : display(estimates.goal, "kcal")}`,
+          `BMR: ${estimates.bmr == null ? "Not calculated" : display(estimates.bmr, "kcal/day")} (${estimates.formula || "estimate"}) · TDEE: ${estimates.tdee == null ? "Not calculated" : display(estimates.tdee, "kcal/day")}`,
+          `Equation coefficient: ${estimates.referenceProfile || "Not selected"}; hormone status and gender identity are not used to adjust this equation.`,
           `Biological selection: ${profile.biologicalSelection || "Not specified"} · Trans: ${Boolean(profile.isTrans)} · Hormone therapy: ${Boolean(profile.isOnHormones)}`,
           `Hormone type: ${profile.hormoneType || "Not specified"} · Regimen: ${profile.hormoneRegimen || "Not specified"} · Dose: ${profile.hormoneDosage || "Not specified"}`,
-          `Hormone start: ${profile.hormoneStartDate || "Not specified"} · Months at target: ${number(estimates.monthsOnHormones)}`,
+          `Hormone start: ${profile.hormoneStartDate || "Not specified"} · Months at target: ${display(estimates.monthsOnHormones)}`,
           `Estradiol: ${profile.estradiolPgMl ?? "Not entered"} pg/mL · Testosterone: ${profile.testosteroneNgDl ?? "Not entered"} ng/dL · Body fat: ${profile.bodyFatPercent ?? "Not entered"}%`,
           `Intersex condition: ${profile.customIntersexCondition || profile.intersexCondition || "Not specified"} · Chromosomes: ${profile.chromosomes || "Not specified"}`,
           `Blood-test reference intervals are the ranges entered from the laboratory; Claife does not replace them with generic ranges.`
@@ -143,22 +303,24 @@
       {
         title: "Food diary",
         lines: [
-          ...(diary.length ? [`Period totals: ${Math.round(nutritionTotals.calories)} kcal · Protein ${Math.round(nutritionTotals.protein)} g · Carbohydrates ${Math.round(nutritionTotals.carbs)} g · Fat ${Math.round(nutritionTotals.fat)} g · Fibre ${Math.round(nutritionTotals.fiber)} g`] : []),
-          ...diary.map(item =>
-          `${item.date} · ${item.meal || "Meal"} · ${item.name || "Food"} · ${number(item.grams)} g · ${Math.round(number(item.calories))} kcal · Protein ${number(item.protein)} g · Carbs ${number(item.carbs)} g · Fat ${number(item.fat)} g · Fibre ${number(item.fiber)} g${timeRange(item.mealStartTime, item.mealEndTime) ? ` · ${timeRange(item.mealStartTime, item.mealEndTime)}` : ""}`
-          )
+          ...(diary.length ? [`Recorded totals (known values only): ${nutritionTotals.map(nutrient => `${nutrient.label}: ${nutrient.total === null ? "not reported" : `${Number(nutrient.total.toFixed(2))} ${nutrient.unit}`} (${nutrient.knownCount}/${nutrient.entryCount} food records)`).join(" · ")}`] : []),
+          ...diary.map(item => {
+            const values = NUTRIENTS.filter(nutrient => nutrient.group !== "energy")
+              .map(nutrient => `${nutrient.label} ${display(item[nutrient.key], nutrient.unit)}`).join(" · ");
+            return `${item.date} · ${item.meal || "Meal"} · ${item.name || "Food"} · ${display(item.grams, "g")} · Energy ${display(item.calories, "kcal")} · ${values}${timeRange(item.mealStartTime, item.mealEndTime) ? ` · ${timeRange(item.mealStartTime, item.mealEndTime)}` : ""}${item.nutritionSource ? ` · Source: ${item.nutritionSource}` : ""}`;
+          })
         ]
       },
       {
         title: "Walking and activity",
         lines: list("walks").filter(item => inRange(item.date)).sort((a, b) => a.date.localeCompare(b.date)).map(item =>
-          `${item.date} · ${number(item.distance)} km · ${number(item.duration)} min · ${number(item.elevation)} m elevation · ${number(item.steps)} steps · ${Math.round(number(item.calories))} kcal`
+          `${item.date} · ${display(item.distance, "km")} · ${display(item.duration, "min")} · ${display(item.elevation, "m elevation")} · ${display(item.steps, "steps")} · ${display(item.calories, "kcal")}`
         )
       },
       {
         title: "Weight history",
         lines: list("weights").filter(item => inRange(item.date)).sort((a, b) => a.date.localeCompare(b.date)).map(item =>
-          `${item.date} · ${number(item.weight)} kg${item.note ? ` · ${item.note}` : ""}`
+          `${item.date} · ${display(item.weight, "kg")}${item.note ? ` · ${item.note}` : ""}`
         )
       },
       {
@@ -174,7 +336,8 @@
         title: "Blood tests",
         lines: list("bloodTests").filter(item => inRange(String(item.datetime || "").slice(0, 10))).sort((a, b) => String(a.datetime || "").localeCompare(String(b.datetime || ""))).map(item => {
           const value = number(item.value), minimum = number(item.min), maximum = number(item.max);
-          return `${String(item.datetime).replace("T", " ")} · ${item.name || "Test"}: ${value} ${item.unit || ""} · Lab range ${minimum}–${maximum} ${item.unit || ""} · ${value >= minimum && value <= maximum ? "Within entered range" : "Outside entered range"}`;
+          const withinRange = labRangeStatus(value, minimum, maximum);
+          return `${String(item.datetime || "Date not recorded").replace("T", " ")} · ${item.name || "Test"}: ${display(item.value, item.unit)} · Entered lab range ${minimum === null || maximum === null ? "not recorded" : `${minimum}–${maximum} ${item.unit || ""}`} · ${withinRange === null ? "Range comparison unavailable" : withinRange ? "Within entered range" : "Outside entered range"}`;
         })
       },
       {
@@ -182,6 +345,15 @@
         lines: list("cycleEntries").filter(item => inRange(item.date)).sort((a, b) => a.date.localeCompare(b.date)).map(item =>
           `${item.date} · Bleeding: ${item.flowLevel || "Not recorded"} · Start: ${Boolean(item.periodStarted)} · End: ${Boolean(item.periodEnded)} · Pain: ${item.painLevel == null ? "Not recorded" : `${item.painLevel}/10`}${item.symptoms ? ` · Symptoms: ${item.symptoms.split("|").join(", ")}` : ""}${item.note ? ` · Note: ${item.note}` : ""}`
         )
+      },
+      {
+        title: "Tracked micronutrients",
+        lines: MICRONUTRIENTS.map(nutrient => {
+          const value = nutritionTotals.find(item => item.key === nutrient.key);
+          return value?.knownCount
+            ? `${nutrient.label}: ${Number(value.total.toFixed(2))} ${nutrient.unit} recorded · values in ${value.knownCount}/${value.entryCount} foods`
+            : null;
+        }).filter(Boolean)
       },
       ...(state.note ? [{ title: "Personal note", lines: [String(state.note)] }] : [])
     ];
@@ -192,7 +364,9 @@
   }
 
   const api = Object.freeze({
-    dailyCalorieTarget, cycleStatistics, fullBackup, isValidDateKey, upsertWeightEntry, buildMedicalReport
+    NUTRIENTS, MICRONUTRIENTS, analyzeNutrients, openFoodFactsNutrients, openFoodFactsEnergy,
+    clinicalBmrEstimate, walkingCalories, walkingActivitySummary,
+    labRangeStatus, dailyCalorieTarget, cycleStatistics, fullBackup, isValidDateKey, upsertWeightEntry, buildMedicalReport
   });
   globalThis.ClaifeDomain = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

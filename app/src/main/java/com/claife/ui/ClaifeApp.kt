@@ -472,7 +472,7 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
     val intakeCalories = logs.sumOf { it.calories }
     val burned = selectedDateWalks.sumOf { it.caloriesBurned }
     val goal = HealthCalculations.calorieGoal(profile ?: UserProfileEntity(), energy)
-    val remaining = (goal - intakeCalories + burned).toInt()
+    val remaining = goal?.let { (it - intakeCalories).toInt() }
 
     LaunchedEffect(selectedIndex) {
         dayStripState.animateScrollToItem((selectedIndex - 2).coerceAtLeast(0))
@@ -533,11 +533,11 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
                     Text("Daily balance", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(14.dp))
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text("$remaining", style = MaterialTheme.typography.displaySmall, color = RosePrimary, fontWeight = FontWeight.Bold)
+                        Text(remaining?.toString() ?: "—", style = MaterialTheme.typography.displaySmall, color = RosePrimary, fontWeight = FontWeight.Bold)
                         Text(" kcal remaining", modifier = Modifier.padding(start = 8.dp, bottom = 7.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     LinearProgressIndicator(
-                        progress = { (intakeCalories / goal.coerceAtLeast(1)).toFloat().coerceIn(0f, 1f) },
+                        progress = { if (goal == null) 0f else (intakeCalories / goal.coerceAtLeast(1)).toFloat().coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth().height(8.dp),
                         color = RosePrimary,
                         trackColor = SurfaceHighest
@@ -545,9 +545,14 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Metric("Consumed", "${intakeCalories.toInt()} kcal", RosePrimary)
-                        Metric("Burned", "${burned.toInt()} kcal", ActivityTeal)
-                        Metric("Goal", "$goal kcal", MaterialTheme.colorScheme.onSurface)
+                        Metric("Walk estimate", "${burned.toInt()} kcal", ActivityTeal)
+                        Metric("Goal", goal?.let { "$it kcal" } ?: "Not estimated", MaterialTheme.colorScheme.onSurface)
                     }
+                    Text(
+                        "The simplified maintenance estimate includes average logged walking; today's walk is shown separately and is not added again.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -739,12 +744,7 @@ private fun NutrientsScreen(model: ClaifeViewModel, modifier: Modifier = Modifie
     val foods by model.foods.collectAsStateWithLifecycle()
     val recipes by model.recipes.collectAsStateWithLifecycle()
     val profile by model.profile.collectAsStateWithLifecycle()
-    val energy by model.energySummary.collectAsStateWithLifecycle()
     val user = profile ?: UserProfileEntity()
-    val dailyGoal = HealthCalculations.calorieGoal(user, energy).toDouble()
-    val proteinReference = user.weightKg.coerceAtLeast(1.0) * 1.2
-    val carbsReference = (dailyGoal * 0.5 / 4.0).coerceAtLeast(1.0)
-    val fatReference = (dailyGoal * 0.3 / 9.0).coerceAtLeast(1.0)
     var foodDialog by remember { mutableStateOf(false) }
     var recipeDialog by remember { mutableStateOf(false) }
     var recipeToLog by remember { mutableStateOf<RecipeEntity?>(null) }
@@ -763,12 +763,11 @@ private fun NutrientsScreen(model: ClaifeViewModel, modifier: Modifier = Modifie
             Text("${user.displayName.ifBlank { "Your" }}'s nutrients · $selectedDate", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             SurfaceCard(color = SurfaceMid) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    NutrientLine("Protein", logs.sumOf { it.proteinGrams }, proteinReference, ProteinBlue)
-                    NutrientLine("Carbohydrates", logs.sumOf { it.carbsGrams }, carbsReference, CarbsPurple)
-                    NutrientLine("Fat", logs.sumOf { it.fatGrams }, fatReference, FatsOrange)
-                    NutrientLine("Fibre", logs.sumOf { it.fiberGrams }, 25.0, FiberGreen)
-                    Metric("Iron reference", "${ClinicalMetabolismCalculator.calculate(user).ironTargetMg} mg/day", MedsAmber)
-                    Text("Indicative estimates only. Macro references use body weight and your calorie goal; iron uses the cycle setting in your biological profile. Not medical advice.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    NutrientLine("Protein", logs.sumOf { it.proteinGrams }, null, ProteinBlue)
+                    NutrientLine("Carbohydrates", logs.sumOf { it.carbsGrams }, null, CarbsPurple)
+                    NutrientLine("Fat", logs.sumOf { it.fatGrams }, null, FatsOrange)
+                    NutrientLine("Fibre", logs.sumOf { it.fiberGrams }, null, FiberGreen)
+                    Text("Recorded food values only. These are not personalised targets; no iron target is inferred from cycle status. Consult a qualified professional for dietary advice.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -991,9 +990,9 @@ private fun ProfileScreen(model: ClaifeViewModel, modifier: Modifier = Modifier)
             SurfaceCard(color = SurfaceMid) {
                 Column(Modifier.padding(18.dp)) {
                     Text("${user.weightKg} kg → ${user.targetWeightKg} kg", style = MaterialTheme.typography.titleLarge, color = ActivityTeal)
-                    Text("$possessive BMR ${energy.bmr} kcal · TDEE ${energy.tdee} kcal", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Activity ${energy.activityLabel} · daily goal $goal kcal", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Based on your profile and walks logged in the last 7 days.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("$possessive BMR ${energy.bmr?.let { "$it kcal" } ?: "not estimated"} · TDEE ${energy.tdee?.let { "$it kcal" } ?: "not estimated"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Activity ${energy.activityLabel} · daily goal ${goal?.let { "$it kcal" } ?: "not estimated"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Simplified estimate based on available adult profile data and logged walks only; unlogged activity is unknown.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row {
                         TextButton(onClick = { profileDialog = true }) { Text("Edit profile") }
                         TextButton(onClick = { weightDialog = true }) { Text("Log weight") }
@@ -1351,7 +1350,7 @@ private fun BiologicalHormoneProfileCard(
                 onCheckedChange = { onSave(user.copy(menstrualCycleActive = it)) }
             )
             Text(
-                "BMR estimate: ${clinical.bmrKcal} kcal/day · ${clinical.formula} · ${clinical.referenceProfile} reference profile · ${clinical.ironTargetMg} mg/day iron reference",
+                "BMR estimate: ${clinical.bmrKcal?.let { "$it kcal/day" } ?: "not calculated"} · ${clinical.formula ?: "no equation"} · ${clinical.referenceProfile}. No iron target or hormone-based reference range is inferred.",
                 style = MaterialTheme.typography.bodySmall,
                 color = RosePrimary
             )
@@ -1462,13 +1461,16 @@ private fun Metric(label: String, value: String, tint: Color) {
 }
 
 @Composable
-private fun NutrientLine(label: String, amount: Double, reference: Double, color: Color) {
+private fun NutrientLine(label: String, amount: Double, reference: Double?, color: Color) {
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, color = color, fontWeight = FontWeight.SemiBold)
-            Text("${amount.toInt()} / ${reference.toInt()} g", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (reference == null) "${amount.toInt()} g recorded" else "${amount.toInt()} / ${reference.toInt()} g",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-        LinearProgressIndicator(
+        if (reference != null) LinearProgressIndicator(
             progress = { (amount / reference).toFloat().coerceIn(0f, 1f) },
             modifier = Modifier.fillMaxWidth().height(6.dp).padding(top = 3.dp),
             color = color,

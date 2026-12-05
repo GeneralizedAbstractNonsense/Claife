@@ -107,7 +107,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
                             )
                         },
                         onCameraError = { message ->
-                            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show()
                         },
                         onDismiss = { scannerVisible = false }
                     )

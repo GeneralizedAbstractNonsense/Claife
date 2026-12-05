@@ -678,8 +678,8 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                 .put("targetWeightKg", user.targetWeightKg).put("calorieLimit", user.calorieLimit)
                 .put("sustainablePlan", user.sustainablePlan).put("activityLevel", user.activityLevel)
                 .put("cycleTrackingEnabled", user.cycleTrackingEnabled))
-            put("energyEstimate", JSONObject().put("bmrKcal", energySummary.value.bmr)
-                .put("tdeeKcal", energySummary.value.tdee).put("activity", energySummary.value.activityLabel))
+            put("energyEstimate", JSONObject().put("bmrKcal", energySummary.value.bmr ?: JSONObject.NULL)
+                .put("tdeeKcal", energySummary.value.tdee ?: JSONObject.NULL).put("activity", energySummary.value.activityLabel))
             put("clinicalProfile", JSONObject()
                 .put("biologicalSelection", user.biologicalSelection)
                 .put("isTrans", user.isTrans)
@@ -699,10 +699,10 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                 .put("bodyFatPercent", user.bodyFatPercent)
                 .put("menstrualCycleActive", user.menstrualCycleActive)
                 .put("cycleTrackingEnabled", user.cycleTrackingEnabled)
-                .put("bmrKcal", clinical.bmrKcal)
-                .put("bmrFormula", clinical.formula)
+                .put("bmrKcal", clinical.bmrKcal ?: JSONObject.NULL)
+                .put("bmrFormula", clinical.formula ?: JSONObject.NULL)
                 .put("referenceProfile", clinical.referenceProfile)
-                .put("ironReferenceMgPerDay", clinical.ironTargetMg)
+                .put("calculationCaveat", clinical.guidanceNote)
                 .put("bloodTestReferenceIntervals", "User-entered laboratory intervals are retained; no generic interval is substituted."))
             put("note", latestNote.value?.text.orEmpty())
             put("foods", JSONArray().apply {
@@ -793,9 +793,9 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                 "Hormone dose: ${user.hormoneDosage.ifBlank { "Not specified" }} · start: ${user.hormoneStartDate ?: "Not specified"} · ${clinical.monthsOnHormones} months",
                 "Recent serum levels: estradiol ${user.estradiolPgMl?.toString() ?: "not entered"} pg/mL · testosterone ${user.testosteroneNgDl?.toString() ?: "not entered"} ng/dL",
                 "Intersex profile: ${user.intersexCondition.ifBlank { "not specified" }} · chromosomes ${user.chromosomes}",
-                "Clinical estimate: BMR ${clinical.bmrKcal} kcal/day (${clinical.formula}) · ${clinical.referenceProfile} reference profile · iron ${clinical.ironTargetMg} mg/day",
+                "Clinical estimate: BMR ${clinical.bmrKcal?.let { "$it kcal/day" } ?: "not calculated"} (${clinical.formula ?: "no equation"}) · ${clinical.referenceProfile}",
                 "Blood test intervals: user-entered laboratory ranges are retained; no generic ranges are substituted.",
-                "Energy estimate: BMR ${energySummary.value.bmr} kcal · TDEE ${energySummary.value.tdee} kcal · ${energySummary.value.activityLabel}",
+                "Energy estimate: BMR ${energySummary.value.bmr?.let { "$it kcal" } ?: "not calculated"} · TDEE ${energySummary.value.tdee?.let { "$it kcal" } ?: "not calculated"} · ${energySummary.value.activityLabel}",
                 "Note: ${latestNote.value?.text.orEmpty()}"
             ) + entries.map { "${it.date} · ${it.meal}: ${it.foodName} — ${it.calories.toInt()} kcal" } +
                 walks.map { "${it.date} · Walk: ${it.distanceKm} km — ${it.caloriesBurned.toInt()} kcal" } +

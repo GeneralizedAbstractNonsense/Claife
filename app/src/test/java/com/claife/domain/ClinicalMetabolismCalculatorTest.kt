@@ -3,66 +3,50 @@ package com.claife.domain
 import com.claife.data.UserProfileEntity
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ClinicalMetabolismCalculatorTest {
     private val today = LocalDate.of(2026, 12, 1)
 
     @Test
-    fun transProfileUsesEndogenousOffsetWithoutHormonesThenTransitions() {
-        val profile = UserProfileEntity(biologicalSelection = "F", isTrans = true)
-        val withoutHormones = ClinicalMetabolismCalculator.calculate(profile, today)
-        val threeMonths = ClinicalMetabolismCalculator.calculate(
-            profile.copy(isOnHormones = true, hormoneType = "estrogen", monthsAtTargetHormone = 3),
-            today
-        )
-        val sixMonths = ClinicalMetabolismCalculator.calculate(
-            profile.copy(isOnHormones = true, hormoneType = "estrogen", monthsAtTargetHormone = 6),
-            today
-        )
-
-        assertEquals(1586, withoutHormones.bmrKcal)
-        assertEquals(1503, threeMonths.bmrKcal)
-        assertEquals(1420, sixMonths.bmrKcal)
-    }
-
-    @Test
-    fun nonBinaryKlinefelterProfileTransitionsToMaleReferenceOnTestosterone() {
-        val profile = UserProfileEntity(
-            biologicalSelection = "N",
-            intersexProfileType = "condition",
-            intersexCondition = "klinefelter",
-            isOnHormones = true,
-            hormoneType = "testosterone",
-            monthsAtTargetHormone = 6
-        )
-
-        assertEquals(1586, ClinicalMetabolismCalculator.calculate(profile, today).bmrKcal)
-    }
-
-    @Test
-    fun clinicianConfirmedTargetHormonesCompletesTransitionBeforeSixMonths() {
-        val profile = UserProfileEntity(
-            biologicalSelection = "F",
+    fun hormoneAndGenderIdentityDoNotChangeMifflinCoefficient() {
+        val baseline = UserProfileEntity(sex = "female", biologicalSelection = "F")
+        val withHormones = baseline.copy(
+            biologicalSelection = "M",
             isTrans = true,
             isOnHormones = true,
-            hormoneType = "estrogen",
-            monthsAtTargetHormone = 2,
-            hormoneLevelsAtTarget = true
+            hormoneType = "testosterone",
+            monthsAtTargetHormone = 12
         )
 
-        assertEquals(1420, ClinicalMetabolismCalculator.calculate(profile, today).bmrKcal)
+        assertEquals(1420, ClinicalMetabolismCalculator.calculate(baseline, today).bmrKcal)
+        assertEquals(1420, ClinicalMetabolismCalculator.calculate(withHormones, today).bmrKcal)
+        assertEquals("Female Mifflin coefficient", ClinicalMetabolismCalculator.calculate(withHormones, today).referenceProfile)
     }
 
     @Test
-    fun bodyFatTakesPriorityAndIronDependsOnActiveCycle() {
+    fun bodyFatEstimateTakesPriorityAndCycleDoesNotCreateAnIronTarget() {
         val profile = UserProfileEntity(bodyFatPercent = 25.0)
-        val noCycle = ClinicalMetabolismCalculator.calculate(profile, today)
+        val withoutCycle = ClinicalMetabolismCalculator.calculate(profile, today)
         val withCycle = ClinicalMetabolismCalculator.calculate(profile.copy(menstrualCycleActive = true), today)
 
-        assertEquals("Katch–McArdle", noCycle.formula)
-        assertEquals(1504, noCycle.bmrKcal)
-        assertEquals(8, noCycle.ironTargetMg)
-        assertEquals(18, withCycle.ironTargetMg)
+        assertEquals("Katch–McArdle", withoutCycle.formula)
+        assertEquals(1504, withoutCycle.bmrKcal)
+        assertEquals(withoutCycle.bmrKcal, withCycle.bmrKcal)
+        assertEquals(
+            withoutCycle.bmrKcal,
+            ClinicalMetabolismCalculator.calculate(profile.copy(heightCm = 0.0), today).bmrKcal
+        )
+    }
+
+    @Test
+    fun incompleteOrUnderageProfilesDoNotReceiveAnEnergyEstimate() {
+        val underage = ClinicalMetabolismCalculator.calculate(UserProfileEntity(age = 17), today)
+        val noCoefficient = ClinicalMetabolismCalculator.calculate(UserProfileEntity(sex = "other"), today)
+
+        assertNull(underage.bmrKcal)
+        assertNull(noCoefficient.bmrKcal)
+        assertNull(noCoefficient.formula)
     }
 }

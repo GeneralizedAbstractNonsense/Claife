@@ -19,4 +19,23 @@ test("offline shell loads domain logic before the app and caches both scripts", 
   const serviceWorker = fs.readFileSync("web/sw.js", "utf8");
   assert.match(serviceWorker, /"\.\/domain\.js"/);
   assert.match(serviceWorker, /"\.\/app\.js"/);
+  assert.match(serviceWorker, /"\.\/icon-192\.png"/);
+  assert.match(serviceWorker, /"\.\/apple-touch-icon\.png"/);
+});
+
+test("PWA manifest has Chromium icon sizes and Apple touch icon metadata", () => {
+  const manifest = JSON.parse(fs.readFileSync("web/manifest.webmanifest", "utf8"));
+  const iconSizes = new Set(manifest.icons.flatMap(icon => icon.sizes.split(/\s+/)));
+  assert.ok(iconSizes.has("192x192"));
+  assert.ok(iconSizes.has("512x512"));
+  assert.match(html, /rel="apple-touch-icon" sizes="180x180"/);
+  assert.match(html, /id="install-app"/);
+});
+
+test("cycle tracking is a dedicated tab and food scan remains in the food picker", () => {
+  assert.match(html, /id="cycle-view"/);
+  assert.match(html, /data-tab="cycle"/);
+  const picker = html.match(/<dialog id="food-picker-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  assert.match(picker, /id="scan-barcode"/);
+  assert.match(html, /id="health-profile-fields"/);
 });

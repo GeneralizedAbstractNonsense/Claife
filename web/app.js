@@ -1,17 +1,42 @@
 const KEY = "claife-v1";
-const { dailyCalorieTarget, cycleStatistics, fullBackup, isValidDateKey, upsertWeightEntry, buildMedicalReport } = window.ClaifeDomain;
+const {
+  NUTRIENTS, MICRONUTRIENTS, analyzeNutrients, openFoodFactsNutrients, openFoodFactsEnergy,
+  clinicalBmrEstimate, walkingCalories, walkingActivitySummary,
+  labRangeStatus, dailyCalorieTarget, cycleStatistics, fullBackup, isValidDateKey, upsertWeightEntry, buildMedicalReport
+} = window.ClaifeDomain;
 const dateKey = (date = new Date()) => {
   const y = date.getFullYear(), m = String(date.getMonth() + 1).padStart(2, "0"), d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 };
+const COMMON_ALLERGENS = [
+  "Gluten-containing cereals", "Crustaceans", "Eggs", "Fish", "Peanuts", "Soybeans", "Milk",
+  "Tree nuts", "Celery", "Mustard", "Sesame", "Sulphites", "Lupin", "Molluscs"
+];
+const ALLERGEN_TERMS = {
+  "Gluten-containing cereals": ["gluten", "wheat", "barley", "rye", "oat"],
+  Crustaceans: ["crustacean", "shrimp", "prawn", "crab", "lobster"],
+  Eggs: ["egg"],
+  Fish: ["fish", "anchovy", "salmon", "tuna"],
+  Peanuts: ["peanut"],
+  Soybeans: ["soy", "soya"],
+  Milk: ["milk", "dairy", "lactose", "whey", "casein"],
+  "Tree nuts": ["nut", "almond", "hazelnut", "walnut", "cashew", "pistachio", "pecan"],
+  Celery: ["celery"],
+  Mustard: ["mustard"],
+  Sesame: ["sesame"],
+  Sulphites: ["sulphite", "sulfite", "sulfur dioxide"],
+  Lupin: ["lupin"],
+  Molluscs: ["mollusc", "mollusk", "clam", "mussel", "oyster", "squid"]
+};
 const today = dateKey();
 const defaultProfile = () => ({
-  name: "", age: 30, sex: "female", height: 165, weight: 70, target: 65, plan: "lose", limit: 1800,
-  onboardingComplete: false, biologicalSelection: "F", isTrans: false, isOnHormones: false,
+  name: "", age: 30, sex: "", height: 165, weight: 70, target: 65, plan: "maintain", limit: 1800,
+  onboardingComplete: false, biologicalSelection: "", isTrans: false, isOnHormones: false,
   hormoneType: "", hormoneRegimen: "", hormoneDosage: "", hormoneStartDate: "", monthsAtTargetHormone: 0,
   hormoneLevelsAtTarget: false, intersexProfileType: "condition", intersexCondition: "", customIntersexCondition: "",
   chromosomes: "XX", estradiolPgMl: null, testosteroneNgDl: null, bodyFatPercent: null,
-  menstrualCycleActive: false, cycleTrackingEnabled: false
+  menstrualCycleActive: false, cycleTrackingEnabled: false, dietaryPattern: "unknown",
+  bloodGroup: "", allergies: [], otherAllergies: ""
 });
 const fresh = () => ({
   foods: [], diary: [], walks: [], weights: [], meds: [], intakes: [], recipes: [], bloodTests: [], cycleEntries: [],
@@ -37,6 +62,66 @@ const safe = (value) => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", 
 const toast = (message) => { const el = $("#toast"); el.textContent = message; el.classList.add("show"); setTimeout(() => el.classList.remove("show"), 2300); };
 const byId = (id) => document.getElementById(id);
 const selectedDay = () => db.selectedDate || today;
+function nutrientFieldsMarkup() {
+  return NUTRIENTS.filter(nutrient => ["other", "mineral", "vitamin"].includes(nutrient.group))
+    .map(nutrient => `<label>${safe(nutrient.label)} (${safe(nutrient.unit)}/100 g)<input name="nutrient-${safe(nutrient.key)}" type="number" min="0" step="any"></label>`)
+    .join("");
+}
+function scaledNutrients(food, factor) {
+  return Object.fromEntries(NUTRIENTS.filter(nutrient => nutrient.group !== "energy").map(nutrient => {
+    const value = food[nutrient.key];
+    return [nutrient.key, value == null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value) * factor];
+  }));
+}
+function nutrientCompleteness(food) {
+  const values = analyzeNutrients([food]);
+  return `${values.filter(item => item.knownCount).length}/${values.length} nutrients recorded`;
+}
+function normalizedText(value) {
+  return String(value || "").toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+function profileAllergenNames() {
+  const chosen = Array.isArray(db.profile.allergies) ? db.profile.allergies : [];
+  return [...chosen, ...(db.profile.otherAllergies ? [db.profile.otherAllergies] : [])];
+}
+function foodWarnings(food) {
+  const warnings = [];
+  const profileAllergies = profileAllergenNames();
+  const foodAllergenText = normalizedText([
+    ...(Array.isArray(food.allergens) ? food.allergens : [food.allergens || ""]),
+    food.ingredientsText || ""
+  ].join(" "));
+  if (profileAllergies.length) {
+    if (!food.allergensKnown || !foodAllergenText.trim()) {
+      warnings.push("Allergen information is missing or incomplete. This app cannot confirm food safety.");
+    } else {
+      const matches = profileAllergies.filter(allergen => {
+        const terms = ALLERGEN_TERMS[allergen] || [allergen];
+        return terms.some(term => foodAllergenText.includes(normalizedText(term)));
+      });
+      if (matches.length) warnings.push(`Possible match for your recorded allergy: ${matches.join(", ")}.`);
+      else warnings.push("No direct allergen match was found, but food/allergen data may be incomplete.");
+    }
+  }
+  const pattern = db.profile.dietaryPattern;
+  if (pattern === "vegan" && food.dietaryClass !== "vegan") {
+    warnings.push(food.dietaryClass === "unknown"
+      ? "Vegan status is not verified for this food."
+      : "This food is not marked as vegan.");
+  }
+  if (pattern === "vegetarian" && ["unknown", "meat-fish", "animal-products"].includes(food.dietaryClass)) {
+    warnings.push(food.dietaryClass === "unknown"
+      ? "Vegetarian status is not verified for this food."
+      : food.dietaryClass === "meat-fish"
+        ? "This food is marked as containing meat or fish."
+        : "This food is marked as containing animal products that may not be vegetarian.");
+  }
+  return warnings;
+}
+function confirmFoodUse(foods) {
+  const warnings = [...new Set(foods.flatMap(food => foodWarnings(food)))];
+  return !warnings.length || window.confirm(`${warnings.join("\n\n")}\n\nAlways verify the package label and ingredient list. Continue anyway?`);
+}
 window.claifeHasLocalData = hasSavedWebData;
 let pendingFood = null;
 let pendingRecipe = null;
@@ -57,11 +142,12 @@ function energy(day = selectedDay()) {
     const ageInDays = (selectedDate - new Date(`${w.date}T12:00:00`).getTime()) / 86400000;
     return ageInDays >= 0 && ageInDays < 7;
   });
-  const minutes = recent.reduce((sum, w) => sum + w.duration, 0) / 7;
-  const activity = minutes < 10 ? "Sedentary" : minutes < 30 ? "Light" : minutes < 60 ? "Moderate" : "Active";
-  const tdee = Math.round(bmr * 1.2 + recent.reduce((sum, w) => sum + w.calories, 0) / 7);
-  const calorieGoal = dailyCalorieTarget(p, tdee, clinical.referenceProfile);
-  return { bmr, tdee, goal: calorieGoal.calories, goalMode: calorieGoal.mode, activity, minutes };
+  const activity = walkingActivitySummary(db.walks, day);
+  const recentWalkCalories = recent.reduce((sum, walk) =>
+    sum + (Number.isFinite(Number(walk.calories)) ? Number(walk.calories) : 0), 0);
+  const tdee = bmr == null ? null : Math.round(bmr * 1.2 + recentWalkCalories / 7);
+  const calorieGoal = dailyCalorieTarget(p, tdee);
+  return { bmr, tdee, goal: calorieGoal.calories, goalMode: calorieGoal.mode, goalWarning: calorieGoal.warning, activity: activity.label, minutes: activity.minutes };
 }
 function monthsOnHormones(profile) {
   if (!profile.isOnHormones) return 0;
@@ -72,38 +158,16 @@ function monthsOnHormones(profile) {
   return Math.max(0, (new Date().getFullYear() - start.getFullYear()) * 12 + new Date().getMonth() - start.getMonth());
 }
 function clinicalEstimate(profile) {
-  const female = -161, male = 5, intermediate = -78, months = monthsOnHormones(profile);
-  const toward = (from, to) => profile.hormoneLevelsAtTarget || months >= 6 ? to : from + (to - from) * Math.max(0, months) / 6;
-  let offset;
-  if (profile.biologicalSelection === "N") {
-    if (profile.intersexProfileType === "condition" && ["turner", "cais", "pais"].includes(profile.intersexCondition)) offset = female;
-    else if (profile.intersexProfileType === "condition" && profile.intersexCondition === "klinefelter") {
-      offset = !profile.isOnHormones || profile.hormoneType !== "testosterone" ? intermediate : toward(intermediate, male);
-    } else {
-      const base = profile.chromosomes === "XY" ? male : female;
-      const target = profile.hormoneType === "estrogen" ? female : profile.hormoneType === "testosterone" ? male : base;
-      offset = profile.isOnHormones ? toward(base, target) : base;
-    }
-  } else if (profile.isTrans) {
-    const base = profile.biologicalSelection === "F" ? male : female;
-    const target = profile.biologicalSelection === "F" ? female : male;
-    const affirmed = profile.hormoneType === "estrogen" ? female : profile.hormoneType === "testosterone" ? male : target;
-    offset = profile.isOnHormones ? toward(base, affirmed) : base;
-  } else {
-    const base = profile.biologicalSelection === "M" ? male : female;
-    const target = profile.hormoneType === "estrogen" ? female : profile.hormoneType === "testosterone" ? male : base;
-    offset = profile.isOnHormones ? toward(base, target) : base;
-  }
-  const fat = Number(profile.bodyFatPercent);
-  const useKatch = Number.isFinite(fat) && fat > 0 && fat < 100;
-  const bmr = Math.max(0, Math.round(useKatch ? 370 + 21.6 * profile.weight * (1 - fat / 100) : 10 * profile.weight + 6.25 * profile.height - 5 * profile.age + offset));
-  return { bmr, formula: useKatch ? "Katch–McArdle" : "Mifflin–St Jeor", referenceProfile: offset <= intermediate ? "F" : "M", iron: profile.menstrualCycleActive ? 18 : 8, months };
+  const estimate = clinicalBmrEstimate(profile);
+  const months = monthsOnHormones(profile);
+  const referenceProfile = estimate.formula === "Katch–McArdle"
+    ? "Body-fat equation (no sex coefficient)"
+    : profile.sex === "female" ? "Female Mifflin coefficient"
+      : profile.sex === "male" ? "Male Mifflin coefficient" : "Not selected";
+  return { ...estimate, referenceProfile, months };
 }
 function walkCalories(weight, distance, duration, elevation) {
-  const speed = distance * 1000 / duration;
-  const grade = distance > 0 ? Math.max(0, elevation / (distance * 1000)) : 0;
-  const vo2 = 3.5 + .1 * speed + 1.8 * speed * grade;
-  return Math.round(vo2 / 3.5 * 3.5 * weight / 200 * duration);
+  return walkingCalories(weight, distance, duration, elevation);
 }
 function dayOffset(date) {
   return Math.round((new Date(`${date}T12:00:00`).getTime() - new Date(`${today}T12:00:00`).getTime()) / 86400000);
@@ -135,8 +199,8 @@ function renderFoodPicker() {
   const matchingFoods = db.foods.filter(food => food.name.toLocaleLowerCase().includes(query));
   const matchingRecipes = db.recipes.filter(recipe => recipe.name.toLocaleLowerCase().includes(query));
   const results = [
-    ...matchingFoods.map(food => `<article class="entry"><div class="entry-body"><strong>${safe(food.name)}</strong><small>${Math.round(food.calories)} kcal / 100 g · Food</small></div><button class="text-button" data-select-food="${safe(food.id)}" aria-label="Select ${safe(food.name)}">＋</button></article>`),
-    ...matchingRecipes.map(recipe => `<article class="entry"><div class="entry-body"><strong>${safe(recipe.name)}</strong><small>${Math.round(recipe.calories * 100 / Math.max(1, recipe.totalWeightGrams || 100))} kcal / 100 g · Recipe</small></div><button class="text-button" data-select-recipe="${safe(recipe.id)}" aria-label="Select recipe ${safe(recipe.name)}">＋</button></article>`)
+    ...matchingFoods.map(food => `<article class="entry"><div class="entry-body"><strong>${safe(food.name)}</strong><small>${food.calories == null ? "Energy not reported" : `${Math.round(food.calories)} kcal / 100 g`} · Food · ${nutrientCompleteness(food)}${food.nutritionSource ? ` · ${safe(food.nutritionSource)}` : ""}</small></div><button class="text-button" data-select-food="${safe(food.id)}" aria-label="Select ${safe(food.name)}">＋</button></article>`),
+    ...matchingRecipes.map(recipe => `<article class="entry"><div class="entry-body"><strong>${safe(recipe.name)}</strong><small>${recipe.calories == null ? "Energy not reported" : `${Math.round(recipe.calories * 100 / Math.max(1, recipe.totalWeightGrams || 100))} kcal / 100 g`} · Recipe</small></div><button class="text-button" data-select-recipe="${safe(recipe.id)}" aria-label="Select recipe ${safe(recipe.name)}">＋</button></article>`)
   ].slice(0, 40);
   $("#food-picker-results").innerHTML = results.length
     ? results.join("")
@@ -155,7 +219,9 @@ function clinicalProfileMarkup(profile, prefix = "profile") {
          ? `${select("Condition", "intersexCondition", [["", "Select…"], ["turner", "Turner syndrome (45,X)"], ["klinefelter", "Klinefelter syndrome (47,XXY)"], ["cais", "Complete androgen insensitivity (CAIS)"], ["pais", "Partial androgen insensitivity (PAIS)"], ["cah", "Congenital adrenal hyperplasia (CAH)"], ["other", "Other variation"]])}
             ${profile.intersexCondition === "other" ? field("Describe the variation", "customIntersexCondition") : ""}`
          : `${select("Chromosomes", "chromosomes", [["XX", "XX"], ["XY", "XY"]])}${toggle("Hormone therapy", "isOnHormones")}`}`
-    : `${toggle("Trans", "isTrans")}${profile.isTrans ? toggle("Hormone therapy (GAHT / HRT)", "isOnHormones") : ""}`;
+    : ["M", "F"].includes(profile.biologicalSelection)
+      ? `${toggle("Trans", "isTrans")}${profile.isTrans ? toggle("Hormone therapy (GAHT / HRT)", "isOnHormones") : ""}`
+      : `<p class="muted">Not selected. You can leave this information blank; it is not used to calculate energy estimates.</p>`;
   const hormone = profile.isOnHormones
     ? `<div class="clinical-subsection"><h3>Hormone therapy</h3>${select("Dominant hormone", "hormoneType", [["estrogen", "Estrogen"], ["testosterone", "Testosterone"], ["other", "Other / mixed"]])}
        ${field("Active ingredient / regimen", "hormoneRegimen")}${field("Dosage and frequency", "hormoneDosage")}
@@ -172,7 +238,7 @@ function clinicalProfileMarkup(profile, prefix = "profile") {
     ${biological}${hormone}
     ${field("Body fat % (optional)", "bodyFatPercent", "number", profile.bodyFatPercent ?? "", 'min="1" max="99" step="any"')}
     ${toggle("Active menstrual cycle", "menstrualCycleActive")}
-    <p class="muted">Estimate: BMR ${estimate.bmr} kcal/day · ${estimate.formula} · ${estimate.referenceProfile} reference · iron ${estimate.iron} mg/day. Use laboratory intervals and clinician guidance.</p>
+    <p class="muted">BMR estimate: ${estimate.bmr == null ? "not calculated" : `${estimate.bmr} kcal/day`} · ${estimate.formula || "no equation"} · ${estimate.referenceProfile}. ${estimate.reason || "This population estimate is not a clinical measurement."} No iron target or hormone-based reference range is inferred.</p>
   </div>`;
 }
 function renderClinicalProfile() {
@@ -198,30 +264,87 @@ function renderClinicalProfile() {
   root.onchange = event => saveField(event.target);
   root.onclick = event => { if (event.target.matches("[data-bio]")) saveField(event.target); };
 }
+function renderHealthProfile() {
+  const root = $("#health-profile-fields");
+  if (!root) return;
+  const selected = new Set(Array.isArray(db.profile.allergies) ? db.profile.allergies : []);
+  root.innerHTML = `<label>Dietary pattern<select data-health-field="dietaryPattern">
+      ${[["unknown", "Not specified"], ["omnivore", "No restriction"], ["vegetarian", "Vegetarian"], ["vegan", "Vegan"]].map(([value, label]) => `<option value="${value}" ${db.profile.dietaryPattern === value ? "selected" : ""}>${label}</option>`).join("")}
+    </select></label>
+    <label>Blood group (optional; self-reported)<select data-health-field="bloodGroup">
+      ${["", "A+", "A−", "B+", "B−", "AB+", "AB−", "O+", "O−"].map(value => `<option value="${value}" ${db.profile.bloodGroup === value ? "selected" : ""}>${value || "Not recorded"}</option>`).join("")}
+    </select></label>
+    <fieldset class="allergen-options"><legend>Known food allergies (optional)</legend><div class="form-grid">
+      ${COMMON_ALLERGENS.map(name => `<label class="check-row"><input type="checkbox" data-allergy="${safe(name)}" ${selected.has(name) ? "checked" : ""}>${safe(name)}</label>`).join("")}
+    </div></fieldset>
+    <label>Other allergy details<input data-health-field="otherAllergies" value="${safe(db.profile.otherAllergies || "")}" maxlength="300" placeholder="Describe other allergies"></label>`;
+  root.onchange = event => {
+    if (event.target.matches("[data-allergy]")) {
+      const allergies = new Set(Array.isArray(db.profile.allergies) ? db.profile.allergies : []);
+      if (event.target.checked) allergies.add(event.target.dataset.allergy);
+      else allergies.delete(event.target.dataset.allergy);
+      db.profile.allergies = [...allergies];
+    } else if (event.target.matches("[data-health-field]")) {
+      db.profile[event.target.dataset.healthField] = event.target.value;
+    } else return;
+    persist();
+  };
+  root.oninput = event => {
+    if (!event.target.matches('[data-health-field="otherAllergies"]')) return;
+    db.profile.otherAllergies = event.target.value;
+    localStorage.setItem(KEY, JSON.stringify(db));
+  };
+  root.onfocusout = event => {
+    if (event.target.matches('[data-health-field="otherAllergies"]')) persist();
+  };
+}
 function renderBloodTests() {
   const tests = (db.bloodTests || []).slice().sort((a, b) => String(b.datetime || "").localeCompare(String(a.datetime || "")));
   $("#blood-test-list").innerHTML = tests.length ? tests.map(test => {
-    const normal = Number(test.value) >= Number(test.min) && Number(test.value) <= Number(test.max);
-    return `<article class="entry"><div class="entry-body"><strong>${safe(test.name)} · ${safe(test.value)} ${safe(test.unit)}</strong><small>${safe(test.datetime?.replace("T", " ") || "")} · Lab range ${safe(test.min)}–${safe(test.max)} ${safe(test.unit)}</small></div><b class="${normal ? "normal-value" : "abnormal-value"}">${normal ? "In range" : "Out of range"}</b></article>`;
+    const inRange = labRangeStatus(test.value, test.min, test.max);
+    const hasRange = inRange !== null;
+    const min = test.min == null || String(test.min).trim() === "" ? null : Number(test.min);
+    const max = test.max == null || String(test.max).trim() === "" ? null : Number(test.max);
+    const rangeText = hasRange ? `Lab range ${safe(min)}–${safe(max)} ${safe(test.unit)}` : "Lab reference range unavailable";
+    const status = !hasRange ? "Not assessed" : inRange ? "Within entered range" : "Outside entered range";
+    const statusClass = !hasRange ? "muted" : inRange ? "normal-value" : "abnormal-value";
+    return `<article class="entry"><div class="entry-body"><strong>${safe(test.name)} · ${safe(test.value)} ${safe(test.unit)}</strong><small>${safe(test.datetime?.replace("T", " ") || "")} · ${rangeText}</small></div><b class="${statusClass}">${status}</b></article>`;
   }).join("") : `<p class="muted">Add results with their laboratory range to see changes over time.</p>`;
 }
-function macroMarkup(logs, calorieGoal, divisor = 1) {
-  const amounts = {
-    Protein: logs.reduce((sum, item) => sum + item.protein, 0) / divisor,
-    Carbohydrates: logs.reduce((sum, item) => sum + item.carbs, 0) / divisor,
-    Fat: logs.reduce((sum, item) => sum + item.fat, 0) / divisor,
-    Fibre: logs.reduce((sum, item) => sum + item.fiber, 0) / divisor
-  };
-  const references = {
-    Protein: Math.round(db.profile.weight * 1.2),
-    Carbohydrates: Math.round(calorieGoal * 0.5 / 4),
-    Fat: Math.round(calorieGoal * 0.3 / 9),
-    Fibre: 25
-  };
-  const classes = { Protein: "macro-protein", Carbohydrates: "macro-carbs", Fat: "macro-fat", Fibre: "macro-fiber" };
-  return Object.entries(amounts).map(([name, amount]) =>
-    `<div><div class="macro-head"><b class="${classes[name]}">${name}</b><span>${Math.round(amount)} / ${references[name]} g</span></div><div class="macro-track"><i class="${classes[name]}" style="width:${Math.min(100, amount / Math.max(1, references[name]) * 100)}%"></i></div></div>`
-  ).join("");
+function macroMarkup(logs) {
+  const macros = analyzeNutrients(logs).filter(nutrient => nutrient.group === "macro");
+  if (!logs.length) return `<p class="muted">Log food to analyse macro intake. Unknown values are not counted as zero.</p>`;
+  return macros.map(nutrient => {
+    const amount = nutrient.total === null ? "Unknown" : `${Number(nutrient.total.toFixed(1))} ${nutrient.unit} recorded`;
+    const coverage = nutrient.entryCount
+      ? `${nutrient.knownCount}/${nutrient.entryCount} food records have a value`
+      : "No food records";
+    return `<div class="nutrient-total"><div class="macro-head"><b>${nutrient.label}</b><span>${safe(amount)}</span></div><small class="muted">${coverage}</small></div>`;
+  }).join("");
+}
+function nutrientDetailsMarkup(entries) {
+  const values = analyzeNutrients(entries).filter(nutrient => ["other", "mineral", "vitamin"].includes(nutrient.group));
+  if (!entries.length) return `<p class="muted">No foods logged in this period.</p>`;
+  return `<div class="nutrient-table">${values.map(nutrient => {
+    const total = nutrient.total === null ? "Not reported" : `${Number(nutrient.total.toFixed(2))} ${nutrient.unit} recorded`;
+    return `<div class="nutrient-row"><strong>${nutrient.label}</strong><span>${safe(total)}</span><small>${nutrient.knownCount}/${nutrient.entryCount} food records have values; missing is not zero.</small></div>`;
+  }).join("")}</div>`;
+}
+function dietaryFocusMarkup() {
+  const pattern = db.profile.dietaryPattern || "unknown";
+  const focus = ["vitaminB12", "iron", "calcium", "iodine", "selenium", "vitaminD", "zinc"];
+  const entries = db.diary.filter(item => item.date === selectedDay());
+  const stats = analyzeNutrients(entries);
+  const summary = focus.map(key => {
+    const nutrient = stats.find(item => item.key === key);
+    return `${nutrient.label}: ${nutrient.total === null ? "not reported" : `${Number(nutrient.total.toFixed(1))} ${nutrient.unit} recorded`}`;
+  }).join(" · ");
+  const message = pattern === "vegan"
+    ? "For vegan eating, pay particular attention to reliable vitamin B12 sources and plan a varied diet. Claife tracks recorded values only; it cannot assess adequacy or recommend supplements."
+    : pattern === "vegetarian"
+      ? "This summary highlights nutrients commonly checked in vegetarian meal planning. It is not a deficiency screen or a supplement recommendation."
+      : "Choose a dietary pattern in Profile to show relevant tracking notes.";
+  $("#dietary-nutrient-focus").innerHTML = `<p>${safe(message)}</p><p class="muted">${safe(summary)}</p>`;
 }
 function openPrintReport(report) {
   const printWindow = window.open("about:blank", "_blank");
@@ -250,24 +373,26 @@ function renderNutritionStats() {
   start.setDate(start.getDate() - period + 1);
   const from = dateKey(start), to = selectedDay();
   const rows = db.diary.filter(item => item.date >= from && item.date <= to);
-  const calories = rows.reduce((sum, item) => sum + item.calories, 0);
+  const energyRecord = analyzeNutrients(rows).find(item => item.key === "calories");
   const daysWithEntries = new Set(rows.map(item => item.date)).size;
-  const average = Math.round(calories / period);
-  const activeAverage = Math.round(calories / Math.max(1, daysWithEntries));
-  const goal = energy().goal;
+  const daysWithEnergy = new Set(rows.filter(item => item.calories != null && Number.isFinite(Number(item.calories))).map(item => item.date)).size;
+  const recordedTotal = energyRecord.total === null ? "—" : `${Math.round(energyRecord.total)} kcal`;
+  const activeAverage = !daysWithEnergy || energyRecord.total === null ? "—" : `${Math.round(energyRecord.total / daysWithEnergy)} kcal`;
   $("#nutrition-period-caption").textContent = `${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(start)} – ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(end)}`;
   $("#nutrition-period-summary").innerHTML = `
-    <div><small>Daily average</small><strong>${average} kcal</strong></div>
+    <div><small>Recorded energy total</small><strong>${recordedTotal}</strong></div>
     <div><small>Logged days</small><strong>${daysWithEntries} / ${period}</strong></div>
-    <div><small>Average on logged days</small><strong>${activeAverage} kcal</strong></div>`;
-  $("#nutrition-period-macros").innerHTML = macroMarkup(rows, goal, period);
+    <div><small>Average on days with known energy</small><strong>${activeAverage}</strong></div>
+    <p class="period-note muted">Energy reported for ${energyRecord.knownCount}/${energyRecord.entryCount} food records. Unknown values are excluded, not treated as zero.</p>`;
+  $("#nutrition-period-macros").innerHTML = macroMarkup(rows);
+  $("#nutrition-period-details").innerHTML = nutrientDetailsMarkup(rows);
 }
 function renderCycleTracker() {
   const enabled = Boolean(db.profile.cycleTrackingEnabled);
   $("#cycle-enabled").checked = enabled;
   const root = $("#cycle-tracker-fields");
   const homeCard = $("#cycle-home-card");
-  homeCard.hidden = !enabled;
+  if (homeCard) homeCard.hidden = !enabled;
   if (!enabled) {
     root.innerHTML = "";
     $("#cycle-history").innerHTML = "";
@@ -360,19 +485,26 @@ function renderRecipeBuilder() {
   const foods = db.foods.filter(food => food.name.toLocaleLowerCase().includes(query));
   $("#recipe-food-picker").innerHTML = foods.map(food => {
     const added = recipeDraft.some(item => item.foodId === food.id);
-    return `<article class="entry"><div class="entry-body"><strong>${safe(food.name)}</strong><small>${food.calories} kcal / 100 g</small></div><button type="button" class="text-button" data-add-recipe-food="${safe(food.id)}" aria-label="${added ? "Already added" : `Add ${safe(food.name)} to recipe`}" ${added ? "disabled" : ""}>${added ? "Added" : "Add"}</button></article>`;
+    return `<article class="entry"><div class="entry-body"><strong>${safe(food.name)}</strong><small>${food.calories == null ? "Energy not reported" : `${safe(food.calories)} kcal / 100 g`}</small></div><button type="button" class="text-button" data-add-recipe-food="${safe(food.id)}" aria-label="${added ? "Already added" : `Add ${safe(food.name)} to recipe`}" ${added ? "disabled" : ""}>${added ? "Added" : "Add"}</button></article>`;
   }).join("") || `<p class="muted">Create foods first to build a recipe.</p>`;
   $("#recipe-ingredients").innerHTML = recipeDraft.map((item, index) => {
     const food = db.foods.find(entry => entry.id === item.foodId);
-    return `<article class="entry"><div class="entry-body"><strong>${safe(food?.name || "Food")}</strong></div><label class="ingredient-grams">g<input type="number" min=".1" step="any" value="${safe(item.grams)}" data-recipe-grams="${index}" aria-label="Grams of ${safe(food?.name || "food")}"></label><button type="button" class="remove" data-remove-recipe-food="${index}" aria-label="Remove ${safe(food?.name || "food")} ingredient">×</button></article>`;
+    return `<article class="entry"><div class="entry-body"><strong>${safe(food?.name || "Food")}</strong><small>${food?.calories == null ? "Energy not reported" : `${safe(food.calories)} kcal / 100 g`}</small></div><label class="ingredient-grams">g<input type="number" min=".1" step="any" value="${safe(item.grams)}" data-recipe-grams="${index}" aria-label="Grams of ${safe(food?.name || "food")}"></label><button type="button" class="remove" data-remove-recipe-food="${index}" aria-label="Remove ${safe(food?.name || "food")} ingredient">×</button></article>`;
   }).join("");
   $("#save-recipe").disabled = !$("#recipe-form").elements.name.value.trim() || !recipeDraft.length || recipeDraft.some(item => !(Number(item.grams) > 0));
 }
 function render() {
   const day = selectedDay();
   const logs = db.diary.filter(x => x.date === day);
-  const intake = logs.reduce((n, x) => n + x.calories, 0);
-  const burned = db.walks.filter(x => x.date === day).reduce((n, x) => n + x.calories, 0);
+  const calorieData = analyzeNutrients(logs).find(item => item.key === "calories");
+  const intake = calorieData.total ?? 0;
+  const allCaloriesKnown = calorieData.knownCount === calorieData.entryCount;
+  const intakeLabel = logs.length && calorieData.knownCount === 0
+    ? "Energy not reported"
+    : allCaloriesKnown
+      ? `${Math.round(intake)} kcal`
+      : `${Math.round(intake)} kcal recorded · ${calorieData.entryCount - calorieData.knownCount} unknown`;
+  const burned = db.walks.filter(x => x.date === day).reduce((n, x) => n + (Number.isFinite(Number(x.calories)) ? Number(x.calories) : 0), 0);
   const { bmr, tdee, goal, goalMode, activity, minutes } = energy();
   const displayName = db.profile.name?.trim() || "friend";
   const selectedDateValue = new Date(`${day}T12:00:00`);
@@ -387,29 +519,33 @@ function render() {
   $("#home-greeting").innerHTML = `Welcome back, ${safe(displayName)}.<br><em>One day at a time.</em>`;
   $("#profile-greeting").innerHTML = `${safe(displayName)}'s health<br><em>and progress.</em>`;
   const goalLabel = { maintain: "Maintenance", lose: "Weight loss", manual: "Manual target" }[goalMode];
-  $("#goal-label").textContent = `${goalLabel} · ${goal} kcal`;
-  $("#remaining").textContent = Math.round(goal - intake + burned);
-  $("#eaten").textContent = `${Math.round(intake)} kcal`;
+  $("#goal-label").textContent = goal == null ? `${goalLabel} · not estimated` : `${goalLabel} · ${goal} kcal`;
+  $("#remaining").textContent = goal == null || !allCaloriesKnown ? "—" : Math.round(goal - intake);
+  $("#eaten").textContent = intakeLabel;
   $("#burned").textContent = `${Math.round(burned)} kcal`;
-  $("#goal").textContent = `${goal} kcal`;
-  const progress = Math.max(0, Math.min(100, intake / Math.max(1, goal) * 100));
+  $("#goal").textContent = goal == null ? "Not estimated" : `${goal} kcal`;
+  const progress = goal == null || !allCaloriesKnown ? 0 : Math.max(0, Math.min(100, intake / Math.max(1, goal) * 100));
   $("#calorie-progress").style.width = `${progress}%`;
   $("#calorie-progress").parentElement.setAttribute("aria-valuenow", String(Math.round(progress)));
+  $("#calorie-progress").parentElement.setAttribute("aria-valuetext", goal == null || !allCaloriesKnown ? "Progress unavailable because the daily target or some energy values are unknown" : `${Math.round(progress)} percent`);
   $("#diary-list").innerHTML = logs.length ? logs.map(x => {
     const times = x.mealStartTime || x.mealEndTime ? ` · ${x.mealStartTime || "—"}–${x.mealEndTime || "—"}` : "";
-    return `<article class="entry"><div class="entry-body"><strong>${safe(x.name)} · ${safe(x.meal)}</strong><small>${x.grams} g · ${Math.round(x.calories)} kcal${times}</small></div><button class="remove" data-delete-log="${safe(x.id)}" aria-label="Remove ${safe(x.name)} from ${safe(x.meal)}">×</button></article>`;
+    return `<article class="entry"><div class="entry-body"><strong>${safe(x.name)} · ${safe(x.meal)}</strong><small>${x.grams} g · ${x.calories == null ? "Energy not reported" : `${Math.round(x.calories)} kcal`}${times}</small></div><button class="remove" data-delete-log="${safe(x.id)}" aria-label="Remove ${safe(x.name)} from ${safe(x.meal)}">×</button></article>`;
   }).join("") : `<article class="compact muted">Nothing logged for this day yet. Use + Food to add an item.</article>`;
   const todayWalks = db.walks.filter(x => x.date === day);
   $("#activity-day-label").textContent = `Activity logged ${day === today ? "today" : day > today ? "on this future day" : "on this day"}`;
   $("#walk-summary").textContent = todayWalks.length ? `${todayWalks.reduce((n, x) => n + x.distance, 0).toFixed(1)} km · ${Math.round(burned)} kcal` : "No walk logged";
   $("#activity-estimate").textContent = `${activity} · average ${Math.round(minutes)} walking minutes per day over the last 7 days.`;
-  $("#food-list").innerHTML = db.foods.length ? db.foods.map(f => `<article class="entry"><div class="entry-body"><strong>${safe(f.name)}</strong><small>${f.calories} kcal · P ${f.protein} g · C ${f.carbs} g · F ${f.fat} g / 100 g</small></div><button class="text-button" data-log-food="${safe(f.id)}" aria-label="Add ${safe(f.name)} to diary">＋</button></article>`).join("") : `<p class="muted">Add foods to build your diary.</p>`;
+  $("#food-list").innerHTML = db.foods.length ? db.foods.map(f => `<article class="entry"><div class="entry-body"><strong>${safe(f.name)}</strong><small>${f.calories == null ? "Energy not reported" : `${f.calories} kcal`} · ${nutrientCompleteness(f)} / 100 g${f.nutritionSource ? ` · ${safe(f.nutritionSource)}` : ""}${f.allergensKnown ? "" : " · allergen data unknown"}</small></div><button class="text-button" data-log-food="${safe(f.id)}" aria-label="Add ${safe(f.name)} to diary">＋</button></article>`).join("") : `<p class="muted">Add foods to build your diary.</p>`;
   renderFoodPicker();
-  $("#macro-summary").innerHTML = macroMarkup(logs, goal);
-  $("#home-macro-summary").innerHTML = macroMarkup(logs, goal);
+  $("#macro-summary").innerHTML = macroMarkup(logs);
+  $("#home-macro-summary").innerHTML = macroMarkup(logs);
+  $("#home-nutrient-details").innerHTML = nutrientDetailsMarkup(logs);
+  dietaryFocusMarkup();
   renderNutritionStats();
   renderCycleTracker();
-  $("#profile-summary").innerHTML = `<p><b>${safe(displayName)}</b> · ${db.profile.weight} kg${goalMode === "lose" ? ` → ${db.profile.target} kg target` : ""}</p><p class="muted">BMR ${bmr} kcal (${clinicalEstimate(db.profile).formula}) · estimated maintenance ${tdee} kcal<br>Activity ${activity} · ${goalLabel.toLowerCase()} goal ${goal} kcal · ${clinicalEstimate(db.profile).referenceProfile} reference profile</p>`;
+  const clinical = clinicalEstimate(db.profile);
+  $("#profile-summary").innerHTML = `<p><b>${safe(displayName)}</b> · ${db.profile.weight} kg${goalMode === "lose" ? ` → ${db.profile.target} kg target` : ""}</p><p class="muted">Estimated resting energy ${bmr == null ? "not calculated" : `${bmr} kcal`} (${clinical.formula || "no equation"}) · simplified maintenance estimate ${tdee == null ? "not calculated" : `${tdee} kcal`}<br>Recorded activity: ${safe(activity)} · ${goalLabel.toLowerCase()} goal ${goal == null ? "not estimated" : `${goal} kcal`} · ${clinical.referenceProfile}</p>`;
   $("#profile-meds").innerHTML = db.meds.length ? db.meds.map(m => {
     const taken = db.intakes.some(i => i.date === day && i.id === m.id);
     return `<article class="entry"><input type="checkbox" data-med="${safe(m.id)}" ${taken ? "checked" : ""} aria-label="Mark ${safe(m.name)} as taken"><div class="entry-body"><strong style="color:var(--pink)">${safe(m.name)}</strong><small>${safe(m.dosage)} · ${safe(m.frequency)}</small></div></article>`;
@@ -419,9 +555,9 @@ function render() {
     return `<article class="entry"><input type="checkbox" data-med="${safe(m.id)}" ${taken ? "checked" : ""} aria-label="Mark ${safe(m.name)} as taken"><div class="entry-body"><strong style="color:var(--pink)">${safe(m.name)}</strong><small>${safe(m.dosage)} · ${safe(m.frequency)}</small></div></article>`;
   }).join("") : `<article class="compact muted">Add reminders from your Profile.</article>`;
   $("#recipe-list").innerHTML = db.recipes.length ? db.recipes.map(r => {
-    const per100 = r.totalWeightGrams > 0 ? Math.round(r.calories * 100 / r.totalWeightGrams) : Math.round(r.calories);
+    const per100 = r.calories == null ? null : r.totalWeightGrams > 0 ? Math.round(r.calories * 100 / r.totalWeightGrams) : Math.round(r.calories);
     const ingredientText = (r.ingredients || []).map(i => `${safe(db.foods.find(f => f.id === i.foodId)?.name || i.foodName || "Food")} ${i.grams} g`).join(", ");
-    return `<article class="entry"><div class="entry-body"><strong>${safe(r.name)}</strong><small>${per100} kcal / 100 g${ingredientText ? ` · ${ingredientText}` : ""}</small></div><button class="text-button" data-recipe="${safe(r.id)}" aria-label="Add ${safe(r.name)} to diary">＋</button></article>`;
+    return `<article class="entry"><div class="entry-body"><strong>${safe(r.name)}</strong><small>${per100 == null ? "Energy not reported" : `${per100} kcal / 100 g`}${ingredientText ? ` · ${ingredientText}` : ""}</small></div><button class="text-button" data-recipe="${safe(r.id)}" aria-label="Add ${safe(r.name)} to diary">＋</button></article>`;
   }).join("") : `<p class="muted">Save recipes from your food library.</p>`;
   $("#shopping-list").innerHTML = db.shopping.map(i => `<article class="entry"><input type="checkbox" data-shopping="${safe(i.id)}" ${i.checked ? "checked" : ""} aria-label="Mark ${safe(i.name)} as purchased"><div class="entry-body"><strong>${safe(i.name)}</strong>${i.recurring ? "<small>Recurring</small>" : ""}</div><button class="remove" data-remove-shopping="${safe(i.id)}" aria-label="Remove ${safe(i.name)} from shopping list">×</button></article>`).join("");
   $("#notes").value = db.note || "";
@@ -433,6 +569,7 @@ function render() {
     ? `Weight history: ${weights.map(item => `${item.date}, ${item.weight} kilograms`).join("; ")}`
     : "Weight history is empty. Log a weight to start.");
   renderClinicalProfile();
+  renderHealthProfile();
   renderBloodTests();
 }
 function renderOnboarding() {
@@ -444,13 +581,15 @@ function renderOnboarding() {
     fields.innerHTML = `<p class="muted">A few basics help personalise your daily estimates.</p>
       <label>Your name (optional)<input data-onboard="name" value="${safe(onboardingDraft.name)}"></label>
       <label>Age<input data-onboard="age" type="number" min="13" max="120" value="${safe(onboardingDraft.age)}" required></label>
+      <label>Optional equation coefficient<select data-onboard="sex"><option value="">Not selected</option><option value="female">Female Mifflin coefficient</option><option value="male">Male Mifflin coefficient</option><option value="other">Other / no estimate</option></select></label>
       <label>Height (cm)<input data-onboard="height" type="number" min="100" step="any" value="${safe(onboardingDraft.height)}" required></label>
       <label>Current weight (kg)<input data-onboard="weight" type="number" min="25" step="any" value="${safe(onboardingDraft.weight)}" required></label>`;
+    fields.querySelector('[data-onboard="sex"]').value = onboardingDraft.sex || "";
   } else if (onboardingStep === 1) {
     fields.innerHTML = `<p class="muted">Set a goal now, or change it later in Profile.</p>
       <label data-onboard-target>Target weight (kg)<input data-onboard="target" type="number" min="25" step="any" value="${safe(onboardingDraft.target)}"></label>
       <label>Calorie goal<select data-onboard="plan"><option value="maintain">Maintain current weight</option><option value="lose">Lose weight gradually</option><option value="manual">Set calorie target manually</option></select></label>
-      <label data-onboard-limit>Daily calorie target<input data-onboard="limit" type="number" min="800" value="${safe(onboardingDraft.limit)}"></label>
+      <label data-onboard-limit>Daily calorie target<input data-onboard="limit" type="number" min="1" value="${safe(onboardingDraft.limit)}"></label>
       <p class="muted" data-goal-help aria-live="polite"></p>`;
     const plan = fields.querySelector('[data-onboard="plan"]');
     plan.value = normalizedGoalMode(onboardingDraft);
@@ -507,139 +646,182 @@ function syncGoalControls(container, mode) {
     if (mode === "maintain" && weightInput) targetInput.value = weightInput.value || String(onboardingDraft.weight);
   }
   if (help) {
+    const profileInputs = container === $("#profile-form")
+      ? { age: Number(container.elements.age.value), sex: container.elements.sex.value, height: Number(container.elements.height.value), weight: Number(container.elements.weight.value), bodyFatPercent: db.profile.bodyFatPercent }
+      : onboardingDraft;
+    const canEstimate = clinicalBmrEstimate(profileInputs).bmr != null;
     help.textContent = mode === "maintain"
-      ? "Your daily calorie goal will match your estimated maintenance needs (TDEE)."
+      ? canEstimate ? "Uses a simplified maintenance estimate when enough adult profile data is available; otherwise no automatic target is shown." : "An automatic estimate is not available with the current profile. Choose a manual target if appropriate, or update your optional estimate inputs."
       : mode === "lose"
-        ? "Your daily calorie goal will use a gradual deficit from your estimated maintenance needs."
-        : "Your daily calorie goal will use the value you enter.";
+        ? "Uses an approximate deficit only when an adult estimate is available. It is not a prescription; weight-loss targets are not estimated for people under 18."
+        : "Uses only the value you enter. This is not a recommendation; discuss an appropriate target with a qualified professional.";
   }
 }
 function normalizeImportedBackup(backup) {
-  const sourceProfile = backup.profile || {};
-  const clinical = backup.clinicalProfile || {};
-  db.profile = {
-    ...db.profile,
+  if (!backup || typeof backup !== "object" || Array.isArray(backup)) {
+    throw new TypeError("Backup must be a JSON object.");
+  }
+  const imported = fresh();
+  const arrayFor = (...keys) => {
+    const key = keys.find(candidate => Object.hasOwn(backup, candidate));
+    if (!key) return [];
+    if (!Array.isArray(backup[key])) throw new TypeError(`Backup field "${key}" must be an array.`);
+    return backup[key];
+  };
+  const optionalNumber = value => value == null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
+  const sourceProfile = backup.profile && typeof backup.profile === "object" ? backup.profile : {};
+  const clinical = backup.clinicalProfile && typeof backup.clinicalProfile === "object" ? backup.clinicalProfile : {};
+  imported.profile = {
+    ...defaultProfile(),
     ...sourceProfile,
-    name: sourceProfile.name ?? sourceProfile.displayName ?? db.profile.name,
-    age: sourceProfile.age ?? db.profile.age,
-    height: sourceProfile.height ?? sourceProfile.heightCm ?? db.profile.height,
-    weight: sourceProfile.weight ?? sourceProfile.weightKg ?? db.profile.weight,
-    target: sourceProfile.target ?? sourceProfile.targetWeightKg ?? db.profile.target,
-    limit: sourceProfile.limit ?? sourceProfile.calorieLimit ?? db.profile.limit,
+    name: sourceProfile.name ?? sourceProfile.displayName ?? "",
+    age: sourceProfile.age ?? defaultProfile().age,
+    height: sourceProfile.height ?? sourceProfile.heightCm ?? defaultProfile().height,
+    weight: sourceProfile.weight ?? sourceProfile.weightKg ?? defaultProfile().weight,
+    target: sourceProfile.target ?? sourceProfile.targetWeightKg ?? defaultProfile().target,
+    limit: sourceProfile.limit ?? sourceProfile.calorieLimit ?? defaultProfile().limit,
     plan: normalizedGoalMode({
-      ...db.profile,
-      ...sourceProfile,
-      weight: sourceProfile.weight ?? sourceProfile.weightKg ?? db.profile.weight,
-      target: sourceProfile.target ?? sourceProfile.targetWeightKg ?? db.profile.target,
-      plan: sourceProfile.plan ?? (sourceProfile.sustainablePlan === false ? "manual" : db.profile.plan)
+      ...defaultProfile(), ...sourceProfile,
+      weight: sourceProfile.weight ?? sourceProfile.weightKg ?? defaultProfile().weight,
+      target: sourceProfile.target ?? sourceProfile.targetWeightKg ?? defaultProfile().target,
+      plan: sourceProfile.plan ?? (sourceProfile.sustainablePlan === false ? "manual" : defaultProfile().plan)
     }),
-    biologicalSelection: clinical.biologicalSelection ?? sourceProfile.biologicalSelection ?? db.profile.biologicalSelection,
-    isTrans: clinical.isTrans ?? sourceProfile.isTrans ?? db.profile.isTrans,
-    isOnHormones: clinical.isOnHormones ?? sourceProfile.isOnHormones ?? db.profile.isOnHormones,
-    hormoneType: clinical.hormoneType ?? db.profile.hormoneType,
-    hormoneRegimen: clinical.hormoneRegimen ?? clinical.hormoneRegimenList ?? db.profile.hormoneRegimen,
-    hormoneDosage: clinical.hormoneDosage ?? db.profile.hormoneDosage,
-    hormoneStartDate: clinical.hormoneStartDate ?? db.profile.hormoneStartDate,
-    monthsAtTargetHormone: clinical.monthsOnHormones ?? clinical.monthsAtTargetHormone ?? db.profile.monthsAtTargetHormone,
-    hormoneLevelsAtTarget: clinical.hormoneLevelsAtTarget ?? db.profile.hormoneLevelsAtTarget,
-    intersexProfileType: clinical.intersexProfileType ?? db.profile.intersexProfileType,
-    intersexCondition: clinical.intersexCondition ?? db.profile.intersexCondition,
-    customIntersexCondition: clinical.customIntersexCondition ?? db.profile.customIntersexCondition,
-    chromosomes: clinical.chromosomes ?? db.profile.chromosomes,
-    estradiolPgMl: clinical.estradiolPgMl ?? db.profile.estradiolPgMl,
-    testosteroneNgDl: clinical.testosteroneNgDl ?? db.profile.testosteroneNgDl,
-    bodyFatPercent: clinical.bodyFatPercent ?? db.profile.bodyFatPercent,
-    menstrualCycleActive: clinical.menstrualCycleActive ?? db.profile.menstrualCycleActive,
-    cycleTrackingEnabled: clinical.cycleTrackingEnabled ?? sourceProfile.cycleTrackingEnabled ?? db.profile.cycleTrackingEnabled,
+    dietaryPattern: sourceProfile.dietaryPattern || "unknown",
+    bloodGroup: sourceProfile.bloodGroup || "",
+    allergies: Array.isArray(sourceProfile.allergies) ? sourceProfile.allergies : [],
+    otherAllergies: sourceProfile.otherAllergies || "",
+    biologicalSelection: clinical.biologicalSelection ?? sourceProfile.biologicalSelection ?? "",
+    isTrans: clinical.isTrans ?? sourceProfile.isTrans ?? false,
+    isOnHormones: clinical.isOnHormones ?? sourceProfile.isOnHormones ?? false,
+    hormoneType: clinical.hormoneType ?? sourceProfile.hormoneType ?? "",
+    hormoneRegimen: clinical.hormoneRegimen ?? clinical.hormoneRegimenList ?? sourceProfile.hormoneRegimen ?? "",
+    hormoneDosage: clinical.hormoneDosage ?? sourceProfile.hormoneDosage ?? "",
+    hormoneStartDate: clinical.hormoneStartDate ?? sourceProfile.hormoneStartDate ?? "",
+    monthsAtTargetHormone: clinical.monthsOnHormones ?? clinical.monthsAtTargetHormone ?? sourceProfile.monthsAtTargetHormone ?? 0,
+    hormoneLevelsAtTarget: clinical.hormoneLevelsAtTarget ?? sourceProfile.hormoneLevelsAtTarget ?? false,
+    intersexProfileType: clinical.intersexProfileType ?? sourceProfile.intersexProfileType ?? "condition",
+    intersexCondition: clinical.intersexCondition ?? sourceProfile.intersexCondition ?? "",
+    customIntersexCondition: clinical.customIntersexCondition ?? sourceProfile.customIntersexCondition ?? "",
+    chromosomes: clinical.chromosomes ?? sourceProfile.chromosomes ?? "XX",
+    estradiolPgMl: clinical.estradiolPgMl ?? sourceProfile.estradiolPgMl ?? null,
+    testosteroneNgDl: clinical.testosteroneNgDl ?? sourceProfile.testosteroneNgDl ?? null,
+    bodyFatPercent: clinical.bodyFatPercent ?? sourceProfile.bodyFatPercent ?? null,
+    menstrualCycleActive: clinical.menstrualCycleActive ?? sourceProfile.menstrualCycleActive ?? false,
+    cycleTrackingEnabled: clinical.cycleTrackingEnabled ?? sourceProfile.cycleTrackingEnabled ?? false,
     onboardingComplete: true
   };
-  const foods = backup.foods || [];
+  const foods = arrayFor("foods");
   const foodIdMap = new Map();
-  db.foods = [...db.foods];
-  for (const raw of foods) {
+  imported.foods = foods.map(raw => {
+    const id = String(raw.id || crypto.randomUUID());
     const food = {
-      id: String(raw.id || crypto.randomUUID()), name: raw.name || "Imported food",
-      barcode: raw.barcode || "", calories: Number(raw.calories ?? raw.caloriesPer100g ?? 0),
-      protein: Number(raw.protein ?? raw.proteinPer100g ?? 0), carbs: Number(raw.carbs ?? raw.carbsPer100g ?? 0),
-      fat: Number(raw.fat ?? raw.fatPer100g ?? 0), fiber: Number(raw.fiber ?? raw.fiberPer100g ?? 0),
-      density: Number(raw.density ?? raw.densityGramsPerMl ?? 1)
+      ...raw, id, name: String(raw.name || "Imported food"), barcode: raw.barcode || "",
+      calories: optionalNumber(raw.calories ?? raw.caloriesPer100g),
+      density: optionalNumber(raw.density ?? raw.densityGramsPerMl) ?? 1,
+      allergens: Array.isArray(raw.allergens) ? raw.allergens : String(raw.allergens || "").split(",").map(value => value.trim()).filter(Boolean),
+      allergensKnown: Boolean(raw.allergensKnown),
+      dietaryClass: raw.dietaryClass || "unknown"
     };
-    const existing = food.barcode && db.foods.find(item => item.barcode === food.barcode);
-    const savedFood = existing || food;
-    if (!existing) db.foods.push(savedFood);
-    foodIdMap.set(String(raw.id), savedFood.id);
-    foodIdMap.set(savedFood.name.toLowerCase(), savedFood.id);
-  }
-  const sourceDiary = backup.diary || backup.foodDiary || [];
-  db.diary.push(...sourceDiary.map(item => ({
-    id: crypto.randomUUID(), date: item.date || today, meal: item.meal || "Snack",
-    name: item.name || item.food || item.foodName || "Food",
-    foodId: foodIdMap.get(String(item.foodId)) || foodIdMap.get(String(item.name || item.food || item.foodName || "").toLowerCase()) || null,
-    grams: Number(item.grams ?? item.quantityGrams ?? 0), calories: Number(item.calories || 0),
-    protein: Number(item.protein ?? item.proteinGrams ?? 0), carbs: Number(item.carbs ?? item.carbsGrams ?? 0),
-    fat: Number(item.fat ?? item.fatGrams ?? 0), fiber: Number(item.fiber ?? item.fiberGrams ?? 0),
-    mealStartTime: item.mealStartTime || "", mealEndTime: item.mealEndTime || ""
-  })));
-  db.walks.push(...(backup.walks || backup.walking || []).map(item => ({
-    id: crypto.randomUUID(), date: item.date || today, distance: Number(item.distance ?? item.distanceKm ?? 0),
-    duration: Number(item.duration ?? item.durationMinutes ?? 0), elevation: Number(item.elevation ?? item.elevationGainMeters ?? 0),
-    steps: Number(item.steps || 0), calories: Number(item.calories ?? item.caloriesBurned ?? 0)
-  })));
-  db.weights.push(...(backup.weights || backup.weight || []).map(item => ({
-    id: crypto.randomUUID(), date: item.date || today, weight: Number(item.weight ?? item.weightKg ?? 0), note: item.note || ""
-  })));
-  db.meds.push(...(backup.medications || backup.medicationPlans || []).map(item => ({
-    id: String(item.id || crypto.randomUUID()), name: item.name || "Medication",
+    for (const nutrient of NUTRIENTS.filter(item => item.group !== "energy")) {
+      const aliases = {
+        protein: "proteinPer100g", carbs: "carbsPer100g", fat: "fatPer100g",
+        fiber: "fiberPer100g", saturatedFat: "saturatedFatPer100g"
+      };
+      food[nutrient.key] = optionalNumber(raw[nutrient.key] ?? raw[aliases[nutrient.key]]);
+    }
+    foodIdMap.set(String(raw.id || id), id);
+    foodIdMap.set(food.name.toLocaleLowerCase(), id);
+    return food;
+  });
+  const importedDiary = arrayFor("diary", "foodDiary");
+  imported.diary = importedDiary.map(item => {
+    const name = item.name || item.food || item.foodName || "Food";
+    const record = {
+      ...item, id: String(item.id || crypto.randomUUID()), date: item.date || today, meal: item.meal || "Snack",
+      name, foodId: foodIdMap.get(String(item.foodId)) || foodIdMap.get(String(name).toLocaleLowerCase()) || item.foodId || null,
+      grams: optionalNumber(item.grams ?? item.quantityGrams),
+      calories: optionalNumber(item.calories ?? item.caloriesKcal),
+      mealStartTime: item.mealStartTime || "", mealEndTime: item.mealEndTime || ""
+    };
+    for (const nutrient of NUTRIENTS.filter(value => value.group !== "energy")) {
+      const aliases = { protein: "proteinGrams", carbs: "carbsGrams", fat: "fatGrams", fiber: "fiberGrams" };
+      record[nutrient.key] = optionalNumber(item[nutrient.key] ?? item[aliases[nutrient.key]]);
+    }
+    return record;
+  });
+  imported.walks = arrayFor("walks", "walking").map(item => ({
+    ...item, id: String(item.id || crypto.randomUUID()), date: item.date || today,
+    distance: optionalNumber(item.distance ?? item.distanceKm),
+    duration: optionalNumber(item.duration ?? item.durationMinutes),
+    elevation: optionalNumber(item.elevation ?? item.elevationGainMeters),
+    steps: optionalNumber(item.steps), calories: optionalNumber(item.calories ?? item.caloriesBurned)
+  }));
+  imported.weights = arrayFor("weights", "weight").map(item => ({
+    ...item, id: String(item.id || crypto.randomUUID()), date: item.date || today,
+    weight: optionalNumber(item.weight ?? item.weightKg), note: item.note || ""
+  }));
+  imported.meds = arrayFor("meds", "medications", "medicationPlans").map(item => ({
+    ...item, id: String(item.id || crypto.randomUUID()), name: item.name || "Medication",
     dosage: item.dosage || "", frequency: item.frequency || "Daily", scheduledTimes: item.scheduledTimes || ""
-  })));
-  db.intakes.push(...(backup.intakes || backup.medicationIntakes || []).map(item => ({
-    id: String(item.id || db.meds.find(med => med.name === item.medication || med.name === item.medicationName)?.id || ""),
+  }));
+  imported.intakes = arrayFor("intakes", "medicationIntakes").map(item => ({
+    ...item, id: String(item.id || imported.meds.find(med => med.name === (item.medication || item.medicationName))?.id || ""),
     date: item.date || today, taken: item.taken !== false
-  })));
-  db.bloodTests.push(...(backup.bloodTests || []).map(item => ({
-    id: crypto.randomUUID(), name: item.name || item.test || item.testName || "Blood test",
-    value: Number(item.value), unit: item.unit || "", min: Number(item.min ?? item.referenceMin ?? 0),
-    max: Number(item.max ?? item.referenceMax ?? 0),
+  }));
+  imported.bloodTests = arrayFor("bloodTests").map(item => ({
+    ...item, id: String(item.id || crypto.randomUUID()), name: item.name || item.test || item.testName || "Blood test",
+    value: optionalNumber(item.value), unit: item.unit || "", min: optionalNumber(item.min ?? item.referenceMin),
+    max: optionalNumber(item.max ?? item.referenceMax),
     datetime: item.datetime || (item.timeEpochMillis ? toLocalDateTime(Number(item.timeEpochMillis)) :
-      item.date ? `${item.date}T${String(item.time || "00:00").slice(0, 5)}` : today + "T00:00")
-  })));
-  db.cycleEntries.push(...(backup.cycleEntries || []).map(item => ({
-    id: String(item.id || crypto.randomUUID()), date: item.date || today,
-    flowLevel: item.flowLevel || "none", periodStarted: Boolean(item.periodStarted),
-    periodEnded: Boolean(item.periodEnded), painLevel: item.painLevel == null ? null : Number(item.painLevel),
+      item.date ? `${item.date}T${String(item.time || "00:00").slice(0, 5)}` : `${today}T00:00`)
+  }));
+  imported.cycleEntries = arrayFor("cycleEntries").map(item => ({
+    ...item, id: String(item.id || crypto.randomUUID()), date: item.date || today,
+    flowLevel: item.flowLevel || "not_recorded", periodStarted: Boolean(item.periodStarted),
+    periodEnded: Boolean(item.periodEnded), painLevel: optionalNumber(item.painLevel),
     symptoms: Array.isArray(item.symptoms) ? item.symptoms.join("|") : String(item.symptoms || ""),
     mood: item.mood || "", discharge: item.discharge || "", note: item.note || ""
-  })));
-  db.recipes.push(...(backup.recipes || []).map(item => ({
-    id: String(item.id || crypto.randomUUID()), name: item.name || "Imported recipe",
-    calories: Number(item.calories ?? item.caloriesPerServing ?? 0),
-    protein: Number(item.protein ?? item.proteinPerServing ?? 0),
-    carbs: Number(item.carbs ?? item.carbsPerServing ?? 0), fat: Number(item.fat ?? item.fatPerServing ?? 0),
-    totalWeightGrams: Number(item.totalWeightGrams || 0),
-    ingredients: (item.ingredients || []).map(ingredient => ({
-      foodId: foodIdMap.get(String(ingredient.foodId)) || foodIdMap.get(String(ingredient.foodName || "").toLowerCase()),
-      grams: Number(ingredient.grams ?? ingredient.quantityGrams ?? 0)
+  }));
+  imported.recipes = arrayFor("recipes").map(item => ({
+    ...item, id: String(item.id || crypto.randomUUID()), name: item.name || "Imported recipe",
+    calories: optionalNumber(item.calories ?? item.caloriesPerServing),
+    protein: optionalNumber(item.protein ?? item.proteinPerServing),
+    carbs: optionalNumber(item.carbs ?? item.carbsPerServing),
+    fat: optionalNumber(item.fat ?? item.fatPerServing),
+    fiber: optionalNumber(item.fiber ?? item.fiberPerServing),
+    totalWeightGrams: optionalNumber(item.totalWeightGrams) ?? 0,
+    ingredients: (Array.isArray(item.ingredients) ? item.ingredients : []).map(ingredient => ({
+      ...ingredient,
+      foodId: foodIdMap.get(String(ingredient.foodId)) || foodIdMap.get(String(ingredient.foodName || "").toLocaleLowerCase()) || ingredient.foodId,
+      grams: optionalNumber(ingredient.grams ?? ingredient.quantityGrams)
     })).filter(ingredient => ingredient.foodId && ingredient.grams > 0)
-  })));
-  db.shopping.push(...(backup.shopping || []).map(item => ({
-    id: crypto.randomUUID(), name: item.name, recurring: Boolean(item.recurring ?? item.isRecurring),
-    checked: Boolean(item.checked ?? item.isChecked)
-  })).filter(item => item.name));
-  if (backup.note) db.note = backup.note;
-  db.selectedDate = [backup.selectedDate, backup.period?.to].find(isValidDateKey) || today;
-  localStorage.setItem(KEY, JSON.stringify(db));
+  }));
+  imported.shopping = arrayFor("shopping").map(item => ({
+    ...item, id: String(item.id || crypto.randomUUID()), name: item.name,
+    recurring: Boolean(item.recurring ?? item.isRecurring), checked: Boolean(item.checked ?? item.isChecked)
+  })).filter(item => item.name);
+  imported.note = String(backup.note || "");
+  imported.selectedDate = isValidDateKey(backup.selectedDate) ? backup.selectedDate
+    : isValidDateKey(backup.period?.to) ? backup.period.to : today;
+  return imported;
+}
+function commitImportedBackup(backup) {
+  const imported = normalizeImportedBackup(backup);
+  localStorage.setItem(KEY, JSON.stringify(imported));
+  db = imported;
+  window.claifeHasLocalData = true;
   render();
 }
 window.claifeImportLegacyBackup = raw => {
   if (window.claifeHasLocalData) return true;
   try {
-    normalizeImportedBackup(JSON.parse(raw));
-    window.claifeHasLocalData = true;
-    byId("onboarding-dialog").close();
+    commitImportedBackup(JSON.parse(raw));
+    if (byId("onboarding-dialog").open) byId("onboarding-dialog").close();
     toast("Your existing Claife data has been moved to this app.");
     return true;
-  } catch {
-    toast("Could not migrate the existing Claife data.");
+  } catch (error) {
+    console.error("Could not migrate the existing Claife data.", error);
+    toast("Could not complete migration. Reload to check saved data; the original database remains available.");
     return false;
   }
 };
@@ -666,10 +848,11 @@ function activateTab(tab) {
   });
 }
 $("#open-cycle-tracker").addEventListener("click", () => {
-  activateTab("profile");
+  activateTab("cycle");
   $("#cycle-card").scrollIntoView({ behavior: "smooth", block: "start" });
   $("#cycle-enabled").focus({ preventScroll: true });
 });
+$("#open-cycle-tab").addEventListener("click", () => activateTab("cycle"));
 document.querySelectorAll("[data-open]").forEach(button => button.addEventListener("click", () => {
   if (button.dataset.open === "profile-dialog") {
     const f = $("#profile-form");
@@ -794,36 +977,79 @@ async function importBarcodeFood(barcode) {
   const existing = db.foods.find(food => food.barcode === productCode);
   if (existing) { openFoodAmount(existing); return; }
   try {
-    const response = await fetch(`https://world.openfoodfacts.org/api/v2/product/${productCode}.json?fields=product_name,nutriments`);
+    const response = await fetch(`https://world.openfoodfacts.org/api/v3/product/${productCode}.json?fields=product_name,nutriments,allergens_tags,ingredients_text,labels_tags`);
     if (!response.ok) throw new Error("Food lookup failed.");
     const payload = await response.json();
     const product = payload.product;
-    if (payload.status !== 1 || !product?.product_name || !product.nutriments) {
+    if (!product?.product_name || typeof product.nutriments !== "object") {
       toast("Product not found. You can create it manually.");
       return;
     }
     const nutrition = product.nutriments;
+    const rawCalories = openFoodFactsEnergy(nutrition);
+    const allergens = Array.isArray(product.allergens_tags) ? product.allergens_tags : [];
+    const labels = Array.isArray(product.labels_tags) ? product.labels_tags : [];
+    const dietaryClass = labels.includes("en:vegan") ? "vegan"
+      : labels.includes("en:vegetarian") ? "vegetarian" : "unknown";
+    const productNutrients = openFoodFactsNutrients(nutrition);
+    if (rawCalories === null && !Object.values(productNutrients).some(value => value !== null)) {
+      toast("No usable nutrition values were found. Create the food manually from its package label.");
+      return;
+    }
     const food = {
       id: crypto.randomUUID(), name: product.product_name, barcode: productCode,
-      calories: Number(nutrition["energy-kcal_100g"] ?? Number(nutrition.energy_100g || 0) / 4.184),
-      protein: Number(nutrition.proteins_100g || 0), carbs: Number(nutrition.carbohydrates_100g || 0),
-      fat: Number(nutrition.fat_100g || 0), fiber: Number(nutrition.fiber_100g || 0), density: 1
+      calories: rawCalories, density: 1, nutritionSource: "Open Food Facts (community data; verify package)",
+      allergens, allergensKnown: allergens.length > 0, ingredientsText: product.ingredients_text || "", dietaryClass,
+      ...productNutrients
     };
     db.foods.push(food);
     persist();
     openFoodAmount(food);
-  } catch {
-    toast("Food lookup needs an internet connection. You can create it manually.");
+  } catch (error) {
+    console.error("Open Food Facts product lookup failed.", error);
+    toast("Could not retrieve product data. Check your connection or enter verified label values manually.");
   }
 }
 function openFoodAmount(food) {
+  if (food.calories != null && (!Number.isFinite(Number(food.calories)) || Number(food.calories) < 0)) {
+    toast("This food has an invalid energy value. Correct it using a trusted label or source.");
+    return;
+  }
+  if (!confirmFoodUse([food])) return;
   pendingFood = food;
   $("#food-amount-title").textContent = `Add ${food.name}`;
+  $("#food-amount-info").textContent = `${food.nutritionSource || "Source not recorded"} · ${nutrientCompleteness(food)} · ${food.calories == null ? "Energy not reported" : "Energy reported"}. Always verify package ingredients and nutrition values; online data is not guaranteed accurate.`;
   byId("food-amount-dialog").showModal();
 }
+function openRecipeAmount(recipe) {
+  if (recipe.calories != null && (!Number.isFinite(Number(recipe.calories)) || Number(recipe.calories) < 0)) {
+    toast("This recipe has an invalid energy value. Review its ingredient data.");
+    return;
+  }
+  const ingredientFoods = (recipe.ingredients || [])
+    .map(item => db.foods.find(food => food.id === item.foodId)).filter(Boolean);
+  if (!confirmFoodUse(ingredientFoods.length ? ingredientFoods : [recipe])) return;
+  pendingRecipe = recipe;
+  $("#recipe-amount-title").textContent = `Add ${recipe.name}`;
+  $("#recipe-amount-form").elements.grams.value = "100";
+  byId("recipe-amount-dialog").showModal();
+}
+$("#food-nutrient-fields").innerHTML = nutrientFieldsMarkup();
 $("#food-form").addEventListener("submit", e => {
   e.preventDefault(); const f = new FormData(e.currentTarget);
-  const food = { id: crypto.randomUUID(), name: f.get("name").trim(), calories: +f.get("calories"), protein: +f.get("protein"), carbs: +f.get("carbs"), fat: +f.get("fat"), fiber: +f.get("fiber"), density: +f.get("density") };
+  const optionalNumber = value => value == null || value === "" ? null : Number(value);
+  const food = {
+    id: crypto.randomUUID(), name: f.get("name").trim(), calories: optionalNumber(f.get("calories")),
+    protein: optionalNumber(f.get("protein")), carbs: optionalNumber(f.get("carbs")),
+    fat: optionalNumber(f.get("fat")), fiber: optionalNumber(f.get("fiber")),
+    density: Number(f.get("density")), allergens: String(f.get("allergens") || "").split(",").map(value => value.trim()).filter(Boolean),
+    allergensKnown: Boolean(String(f.get("allergens") || "").trim()),
+    dietaryClass: f.get("dietaryClass"), nutritionSource: f.get("nutritionSource"),
+    ...Object.fromEntries(NUTRIENTS.filter(item => ["other", "mineral", "vitamin"].includes(item.group)).map(item => [
+      item.key, optionalNumber(f.get(`nutrient-${item.key}`))
+    ]))
+  };
+  if (!food.name || (food.calories !== null && (!Number.isFinite(food.calories) || food.calories < 0))) { toast("Enter a valid food name and, if provided, a non-negative energy value."); return; }
   db.foods.push(food);
   e.currentTarget.reset(); byId("food-dialog").close(); persist(); toast("Food saved.");
   renderFoodPicker(); byId("food-picker-dialog").showModal();
@@ -836,8 +1062,8 @@ $("#food-amount-form").addEventListener("submit", e => {
   const factor = grams / 100;
   db.diary.push({
     ...pendingFood, id: crypto.randomUUID(), date: selectedDay(), meal: form.get("meal"), grams,
-    calories: pendingFood.calories * factor, protein: pendingFood.protein * factor, carbs: pendingFood.carbs * factor,
-    fat: pendingFood.fat * factor, fiber: pendingFood.fiber * factor,
+    calories: pendingFood.calories == null ? null : Number(pendingFood.calories) * factor,
+    ...scaledNutrients(pendingFood, factor),
     mealStartTime: form.get("mealStartTime") || "", mealEndTime: form.get("mealEndTime") || ""
   });
   e.currentTarget.reset(); byId("food-amount-dialog").close(); pendingFood = null; persist();
@@ -875,14 +1101,29 @@ $("#recipe-form").addEventListener("submit", e => {
   const name = new FormData(e.currentTarget).get("name").trim();
   const ingredients = recipeDraft.map(item => ({ foodId: item.foodId, grams: Number(item.grams) })).filter(item => item.grams > 0);
   const totalWeightGrams = ingredients.reduce((sum, item) => sum + item.grams, 0);
-  const totals = ingredients.reduce((result, item) => {
-    const food = db.foods.find(entry => entry.id === item.foodId);
-    if (!food) return result;
-    for (const key of ["calories", "protein", "carbs", "fat", "fiber"]) result[key] += Number(food[key] || 0) * item.grams / 100;
-    return result;
-  }, { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 });
+  const totals = {};
+  for (const nutrient of NUTRIENTS) {
+    const contributions = ingredients.map(item => {
+      const food = db.foods.find(entry => entry.id === item.foodId);
+      const value = food?.[nutrient.key];
+      return value == null || value === "" || !Number.isFinite(Number(value))
+        ? null
+        : Number(value) * item.grams / 100;
+    });
+    totals[nutrient.key] = contributions.some(value => value === null)
+      ? null
+      : contributions.reduce((sum, value) => sum + value, 0);
+  }
   if (!name || !ingredients.length || !(totalWeightGrams > 0)) return;
-  db.recipes.push({ id: crypto.randomUUID(), name, ...totals, totalWeightGrams, ingredients });
+  const ingredientFoods = ingredients.map(item => db.foods.find(food => food.id === item.foodId)).filter(Boolean);
+  const dietClasses = new Set(ingredientFoods.map(food => food.dietaryClass));
+  const dietaryClass = dietClasses.size === 1 ? [...dietClasses][0] : "unknown";
+  db.recipes.push({
+    id: crypto.randomUUID(), name, ...totals, totalWeightGrams, ingredients, dietaryClass,
+    nutritionSource: "Calculated from saved ingredient values",
+    allergens: [...new Set(ingredientFoods.flatMap(food => Array.isArray(food.allergens) ? food.allergens : []))],
+    allergensKnown: ingredientFoods.length > 0 && ingredientFoods.every(food => food.allergensKnown)
+  });
   byId("recipe-dialog").close(); persist(); toast("Recipe saved.");
 });
 $("#recipe-amount-form").addEventListener("submit", e => {
@@ -893,8 +1134,8 @@ $("#recipe-amount-form").addEventListener("submit", e => {
   const portion = grams / (pendingRecipe.totalWeightGrams || 100);
   db.diary.push({
     id: crypto.randomUUID(), name: pendingRecipe.name, meal: form.get("meal"), date: selectedDay(), grams,
-    calories: pendingRecipe.calories * portion, protein: pendingRecipe.protein * portion,
-    carbs: pendingRecipe.carbs * portion, fat: pendingRecipe.fat * portion, fiber: pendingRecipe.fiber * portion,
+    calories: pendingRecipe.calories == null ? null : pendingRecipe.calories * portion,
+    ...scaledNutrients(pendingRecipe, portion),
     mealStartTime: form.get("mealStartTime") || "", mealEndTime: form.get("mealEndTime") || ""
   });
   byId("recipe-amount-dialog").close(); e.currentTarget.reset(); pendingRecipe = null; persist();
@@ -920,13 +1161,8 @@ document.addEventListener("click", e => {
   }
   const selectedRecipe = e.target.closest("[data-select-recipe]");
   if (selectedRecipe) {
-    pendingRecipe = db.recipes.find(item => String(item.id) === String(selectedRecipe.dataset.selectRecipe));
-    if (pendingRecipe) {
-      $("#food-picker-dialog").close();
-      $("#recipe-amount-title").textContent = `Add ${pendingRecipe.name}`;
-      $("#recipe-amount-form").elements.grams.value = "100";
-      byId("recipe-amount-dialog").showModal();
-    }
+    const recipe = db.recipes.find(item => String(item.id) === String(selectedRecipe.dataset.selectRecipe));
+    if (recipe) { $("#food-picker-dialog").close(); openRecipeAmount(recipe); }
   }
   const addIngredient = e.target.closest("[data-add-recipe-food]");
   if (addIngredient) {
@@ -938,12 +1174,8 @@ document.addEventListener("click", e => {
   if (removeIngredient) { recipeDraft.splice(Number(removeIngredient.dataset.removeRecipeFood), 1); renderRecipeBuilder(); }
   const log = e.target.closest("[data-delete-log]"); if (log) { db.diary = db.diary.filter(x => x.id !== log.dataset.deleteLog); persist(); }
   const recipe = e.target.closest("[data-recipe]"); if (recipe) {
-    pendingRecipe = db.recipes.find(x => String(x.id) === String(recipe.dataset.recipe));
-    if (pendingRecipe) {
-      $("#recipe-amount-title").textContent = `Add ${pendingRecipe.name}`;
-      $("#recipe-amount-form").elements.grams.value = "100";
-      byId("recipe-amount-dialog").showModal();
-    }
+    const savedRecipe = db.recipes.find(x => String(x.id) === String(recipe.dataset.recipe));
+    if (savedRecipe) openRecipeAmount(savedRecipe);
   }
   const item = e.target.closest("[data-remove-shopping]"); if (item) { db.shopping = db.shopping.filter(x => x.id !== item.dataset.removeShopping); persist(); }
   if (e.target.matches("[data-med]")) {
@@ -955,15 +1187,18 @@ document.addEventListener("click", e => {
   if (e.target.matches("[data-shopping]")) { const item = db.shopping.find(x => x.id === e.target.dataset.shopping); if (item) item.checked = e.target.checked; persist(); }
 });
 $("#import-backup-button").addEventListener("click", () => $("#backup-file").click());
+$("#import-backup-profile").addEventListener("click", () => $("#backup-file").click());
 $("#backup-file").addEventListener("change", async event => {
   const file = event.target.files?.[0];
   if (!file) return;
   try {
-    normalizeImportedBackup(JSON.parse(await file.text()));
-    byId("onboarding-dialog").close();
+    if (window.claifeHasLocalData && !window.confirm("Importing replaces all current Claife data on this device. Export a backup first if you want to keep it. Continue?")) return;
+    commitImportedBackup(JSON.parse(await file.text()));
+    if (byId("onboarding-dialog").open) byId("onboarding-dialog").close();
     toast("Backup imported.");
-  } catch {
-    toast("Could not import that JSON backup.");
+  } catch (error) {
+    console.error("Could not import the Claife JSON backup.", error);
+    toast("Could not complete import. Reload to check saved data.");
   } finally {
     event.target.value = "";
   }
@@ -1053,6 +1288,44 @@ window.claifeHandleBack = () => {
   if ($("#drawer").classList.contains("open")) { closeDrawer(); return true; }
   return false;
 };
+let deferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  $("#install-app").textContent = "Install Claife";
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  toast("Claife was added to your device.");
+});
+$("#install-app").addEventListener("click", async () => {
+  if (deferredInstallPrompt) {
+    await deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    if (choice.outcome === "accepted") toast("Claife installation started.");
+    deferredInstallPrompt = null;
+    return;
+  }
+  const userAgent = navigator.userAgent || "";
+  const platform = navigator.userAgentData?.platform || navigator.platform || "";
+  const appleMobile = /iPhone|iPad|iPod/i.test(userAgent) || (platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const safari = /Safari/i.test(userAgent) && !/(CriOS|FxiOS|EdgiOS|OPiOS)/i.test(userAgent);
+  const android = /Android/i.test(userAgent);
+  let instructions;
+  if (appleMobile && safari) {
+    instructions = `<p>In Safari, tap <strong>Share</strong>, choose <strong>Add to Home Screen</strong>, then confirm with <strong>Add</strong>.</p><p>Open the saved icon while online once so the app shell can be cached. Feature availability can vary by iOS version.</p>`;
+  } else if (appleMobile) {
+    instructions = `<p>Browser installation support on Apple devices varies. For the most reliable Home Screen setup, open this page in <strong>Safari</strong>, tap <strong>Share</strong>, then choose <strong>Add to Home Screen</strong>.</p><p>Other browsers may offer a similar action, but Claife cannot guarantee that option is available.</p>`;
+  } else if (android) {
+    instructions = `<p>Open your browser menu and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>. The exact label depends on the browser and version.</p>`;
+  } else if (/Firefox/i.test(userAgent)) {
+    instructions = `<p>Firefox desktop does not offer a consistent native PWA install flow on every platform. Bookmark this page, or use a Chromium-based browser if you want an installed app window.</p>`;
+  } else {
+    instructions = `<p>Open your browser menu and look for <strong>Install app</strong> or <strong>Add to Home screen</strong>. This option depends on browser, operating system and secure HTTPS hosting.</p>`;
+  }
+  $("#install-instructions").innerHTML = `<div class="install-help">${instructions}<p>Claife must be opened from its HTTPS website for web installation. Firefox and iOS browser capabilities differ; an install option is not available in every browser.</p></div>`;
+  $("#install-dialog").showModal();
+});
 document.querySelectorAll("dialog").forEach(dialog => {
   let start = null;
   dialog.addEventListener("touchstart", event => {
@@ -1068,7 +1341,9 @@ document.querySelectorAll("dialog").forEach(dialog => {
     start = null;
   }, { passive: true });
 });
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(error => {
+  console.error("Could not register the Claife offline app shell.", error);
+});
 render();
 if (!db.profile.onboardingComplete) {
   onboardingDraft = { ...defaultProfile(), ...db.profile };
