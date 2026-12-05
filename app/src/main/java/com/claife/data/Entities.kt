@@ -165,6 +165,7 @@ data class NoteEntity(
 @Entity
 data class UserProfileEntity(
     @PrimaryKey val id: Int = 1,
+    val displayName: String = "",
     val age: Int = 30,
     val sex: String = "female",
     val heightCm: Double = 165.0,
@@ -172,5 +173,22 @@ data class UserProfileEntity(
     val targetWeightKg: Double = 65.0,
     val activityLevel: String = "moderate",
     val calorieLimit: Int = 1800,
-    val sustainablePlan: Boolean = true
+    val sustainablePlan: Boolean = true,
+    val biologicalSelection: String = "F",
+    val isTrans: Boolean = false,
+    val isOnHormones: Boolean = false,
+    val hormoneRegimenList: String = "",
+    val hormoneDosage: String = "",
+    val hormoneType: String = "",
+    val hormoneStartDate: String? = null,
+    val monthsAtTargetHormone: Int = 0,
+    val hormoneLevelsAtTarget: Boolean = false,
+    val intersexProfileType: String = "condition",
+    val intersexCondition: String = "",
+    val customIntersexCondition: String = "",
+    val chromosomes: String = "XX",
+    val estradiolPgMl: Double? = null,
+    val testosteroneNgDl: Double? = null,
+    val bodyFatPercent: Double? = null,
+    val menstrualCycleActive: Boolean = false
 )

@@ -34,19 +34,13 @@ object HealthCalculations {
         profile: UserProfileEntity,
         recentWalks: List<WalkingSessionEntity>
     ): EnergySummary {
-        val sexAdjustment = when (profile.sex.lowercase()) {
-            "male", "uomo" -> 5.0
-            "female", "donna" -> -161.0
-            else -> -78.0
-        }
-        val bmr = (10 * profile.weightKg + 6.25 * profile.heightCm -
-            5 * profile.age + sexAdjustment).toInt().coerceAtLeast(0)
+        val bmr = ClinicalMetabolismCalculator.calculate(profile).bmrKcal
         val minutesPerDay = recentWalks.sumOf { it.durationMinutes } / 7.0
         val activity = when {
-            minutesPerDay < 10 -> "Sedentaria"
-            minutesPerDay < 30 -> "Leggera"
-            minutesPerDay < 60 -> "Moderata"
-            else -> "Attiva"
+            minutesPerDay < 10 -> "Sedentary"
+            minutesPerDay < 30 -> "Light"
+            minutesPerDay < 60 -> "Moderate"
+            else -> "Active"
         }
         val averageWalkingCalories = recentWalks.sumOf { it.caloriesBurned } / 7.0
         val tdee = (bmr * 1.2 + averageWalkingCalories).toInt()
@@ -55,7 +49,7 @@ object HealthCalculations {
 
     fun calorieGoal(profile: UserProfileEntity, summary: EnergySummary): Int {
         if (!profile.sustainablePlan) return profile.calorieLimit
-        val healthyFloor = if (profile.sex.equals("male", true)) 1500 else 1200
+        val healthyFloor = if (ClinicalMetabolismCalculator.calculate(profile).referenceProfile == "M") 1500 else 1200
         val sustainableDeficit = max(200, (summary.tdee * 0.15).toInt()).coerceAtMost(500)
         return (summary.tdee - sustainableDeficit).coerceAtLeast(healthyFloor)
     }

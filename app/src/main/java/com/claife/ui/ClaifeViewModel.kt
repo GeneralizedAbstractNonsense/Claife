@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.claife.data.*
 import com.claife.domain.EnergySummary
 import com.claife.domain.HealthCalculations
+import com.claife.domain.ClinicalMetabolismCalculator
 import java.time.LocalDate
 import java.io.File
 import java.io.IOException
@@ -55,11 +56,11 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             if (dao.observeProfileOnce() == null) dao.saveProfile(UserProfileEntity())
             if (dao.observeSpoonsOnce().isEmpty()) {
-                dao.addSpoon(SpecialSpoonEntity(name = "Cucchiaino raso", volumeMl = 5.0))
-                dao.addSpoon(SpecialSpoonEntity(name = "Cucchiaino colmo", volumeMl = 7.5, isHeaped = true))
-                dao.addSpoon(SpecialSpoonEntity(name = "Cucchiaio raso", volumeMl = 15.0))
-                dao.addSpoon(SpecialSpoonEntity(name = "Cucchiaio colmo", volumeMl = 22.5, isHeaped = true))
-                dao.addSpoon(SpecialSpoonEntity(name = "Mestolo", volumeMl = 100.0))
+                dao.addSpoon(SpecialSpoonEntity(name = "Level teaspoon", volumeMl = 5.0))
+                dao.addSpoon(SpecialSpoonEntity(name = "Heaped teaspoon", volumeMl = 7.5, isHeaped = true))
+                dao.addSpoon(SpecialSpoonEntity(name = "Level tablespoon", volumeMl = 15.0))
+                dao.addSpoon(SpecialSpoonEntity(name = "Heaped tablespoon", volumeMl = 22.5, isHeaped = true))
+                dao.addSpoon(SpecialSpoonEntity(name = "Ladle", volumeMl = 100.0))
             }
         }
     }
@@ -220,14 +221,38 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
         val tests = dao.bloodTestsForExport(fromDate, toDate)
         val medicationPlans = dao.medicationsForExport()
         val user = profile.value ?: UserProfileEntity()
+        val clinical = ClinicalMetabolismCalculator.calculate(user)
         val json = JSONObject().apply {
             put("period", JSONObject().put("from", fromDate).put("to", toDate))
-            put("profile", JSONObject().put("age", user.age).put("sex", user.sex)
+            put("profile", JSONObject().put("name", user.displayName).put("age", user.age).put("sex", user.sex)
                 .put("heightCm", user.heightCm).put("weightKg", user.weightKg)
                 .put("targetWeightKg", user.targetWeightKg).put("calorieLimit", user.calorieLimit)
                 .put("sustainablePlan", user.sustainablePlan).put("activityLevel", user.activityLevel))
             put("energyEstimate", JSONObject().put("bmrKcal", energySummary.value.bmr)
                 .put("tdeeKcal", energySummary.value.tdee).put("activity", energySummary.value.activityLabel))
+            put("clinicalProfile", JSONObject()
+                .put("biologicalSelection", user.biologicalSelection)
+                .put("isTrans", user.isTrans)
+                .put("isOnHormones", user.isOnHormones)
+                .put("hormoneType", user.hormoneType)
+                .put("hormoneRegimen", user.hormoneRegimenList)
+                .put("hormoneDosage", user.hormoneDosage)
+                .put("hormoneStartDate", user.hormoneStartDate)
+                .put("monthsOnHormones", clinical.monthsOnHormones)
+                .put("hormoneLevelsAtTarget", user.hormoneLevelsAtTarget)
+                .put("estradiolPgMl", user.estradiolPgMl)
+                .put("testosteroneNgDl", user.testosteroneNgDl)
+                .put("intersexProfileType", user.intersexProfileType)
+                .put("intersexCondition", user.intersexCondition)
+                .put("customIntersexCondition", user.customIntersexCondition)
+                .put("chromosomes", user.chromosomes)
+                .put("bodyFatPercent", user.bodyFatPercent)
+                .put("menstrualCycleActive", user.menstrualCycleActive)
+                .put("bmrKcal", clinical.bmrKcal)
+                .put("bmrFormula", clinical.formula)
+                .put("referenceProfile", clinical.referenceProfile)
+                .put("ironReferenceMgPerDay", clinical.ironTargetMg)
+                .put("bloodTestReferenceIntervals", "User-entered laboratory intervals are retained; no generic interval is substituted."))
             put("note", latestNote.value?.text.orEmpty())
             put("foodDiary", JSONArray().apply {
                 entries.forEach { row ->
@@ -271,15 +296,22 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
         val file = File(exports, "claife-$fromDate-$toDate.$extension")
         if (pdf) {
             writePdf(file, fromDate, toDate, listOf(
-                "Profilo: ${user.age} anni · ${user.heightCm} cm · ${user.weightKg} kg · target ${user.targetWeightKg} kg",
-                "Energia stimata: BMR ${energySummary.value.bmr} kcal · TDEE ${energySummary.value.tdee} kcal · ${energySummary.value.activityLabel}",
-                "Nota: ${latestNote.value?.text.orEmpty()}"
+                "Profile: ${user.displayName.ifBlank { "User" }} · ${user.age} years · ${user.heightCm} cm · ${user.weightKg} kg · target ${user.targetWeightKg} kg",
+                "Biological profile: ${user.biologicalSelection} · transgender=${user.isTrans} · hormone therapy=${user.isOnHormones}",
+                "Hormone type: ${user.hormoneType.ifBlank { "Not specified" }} · regimen: ${user.hormoneRegimenList.ifBlank { "Not specified" }}",
+                "Hormone dose: ${user.hormoneDosage.ifBlank { "Not specified" }} · start: ${user.hormoneStartDate ?: "Not specified"} · ${clinical.monthsOnHormones} months",
+                "Recent serum levels: estradiol ${user.estradiolPgMl?.toString() ?: "not entered"} pg/mL · testosterone ${user.testosteroneNgDl?.toString() ?: "not entered"} ng/dL",
+                "Intersex profile: ${user.intersexCondition.ifBlank { "not specified" }} · chromosomes ${user.chromosomes}",
+                "Clinical estimate: BMR ${clinical.bmrKcal} kcal/day (${clinical.formula}) · ${clinical.referenceProfile} reference profile · iron ${clinical.ironTargetMg} mg/day",
+                "Blood test intervals: user-entered laboratory ranges are retained; no generic ranges are substituted.",
+                "Energy estimate: BMR ${energySummary.value.bmr} kcal · TDEE ${energySummary.value.tdee} kcal · ${energySummary.value.activityLabel}",
+                "Note: ${latestNote.value?.text.orEmpty()}"
             ) + entries.map { "${it.date} · ${it.meal}: ${it.foodName} — ${it.calories.toInt()} kcal" } +
-                walks.map { "${it.date} · Camminata: ${it.distanceKm} km — ${it.caloriesBurned.toInt()} kcal" } +
-                weights.map { "${it.date} · Peso: ${it.weightKg} kg" } +
-                intakes.map { "${it.date} · ${it.medicationName}: ${if (it.taken) "assunto" else "non assunto"}" } +
-                medicationPlans.map { "Terapia · ${it.name}: ${it.dosage}, ${it.frequency} ${it.scheduledTimes}" } +
-                tests.map { "${it.date} · ${it.testName}: ${it.value} ${it.unit} (rif. ${it.referenceMin}–${it.referenceMax})" })
+                walks.map { "${it.date} · Walk: ${it.distanceKm} km — ${it.caloriesBurned.toInt()} kcal" } +
+                weights.map { "${it.date} · Weight: ${it.weightKg} kg" } +
+                intakes.map { "${it.date} · ${it.medicationName}: ${if (it.taken) "taken" else "not taken"}" } +
+                medicationPlans.map { "Therapy · ${it.name}: ${it.dosage}, ${it.frequency} ${it.scheduledTimes}" } +
+                tests.map { "${it.date} · ${it.testName}: ${it.value} ${it.unit} (lab range ${it.referenceMin}–${it.referenceMax})" })
         } else {
             file.writeText(json.toString(2))
         }
@@ -289,22 +321,34 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(Intent.createChooser(send, "Esporta report Claife").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent.createChooser(send, "Export Claife report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     private fun writePdf(file: File, from: String, to: String, rows: List<String>) {
         val document = PdfDocument()
         val paint = Paint().apply { textSize = 12f }
-        val allLines = listOf("Claife · Report salute", "Periodo: $from – $to", "") + rows.ifEmpty { listOf("Nessun dato registrato nel periodo.") }
-        allLines.chunked(38).forEachIndexed { index, pageLines ->
+        val allLines = listOf("Claife · Health report", "Period: $from – $to", "") + rows.ifEmpty { listOf("No data recorded in this period.") }
+        allLines.flatMap { wrapPdfLine(it) }.chunked(38).forEachIndexed { index, pageLines ->
             val page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, index + 1).create())
             pageLines.forEachIndexed { lineIndex, line ->
-                val printable = if (line.length > 86) line.take(83) + "…" else line
-                page.canvas.drawText(printable, 40f, 50f + lineIndex * 20f, paint)
+                page.canvas.drawText(line, 40f, 50f + lineIndex * 20f, paint)
             }
             document.finishPage(page)
         }
         file.outputStream().use(document::writeTo)
         document.close()
+    }
+
+    private fun wrapPdfLine(line: String, maxCharacters: Int = 86): List<String> {
+        if (line.length <= maxCharacters) return listOf(line)
+        val wrapped = mutableListOf<String>()
+        var remainder = line
+        while (remainder.length > maxCharacters) {
+            val splitAt = remainder.lastIndexOf(' ', maxCharacters).takeIf { it > 0 } ?: maxCharacters
+            wrapped += remainder.substring(0, splitAt)
+            remainder = remainder.substring(splitAt).trimStart()
+        }
+        if (remainder.isNotEmpty()) wrapped += remainder
+        return wrapped
     }
 }

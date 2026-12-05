@@ -41,7 +41,7 @@ fun BarcodeScannerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Scansiona codice a barre") },
+        title = { Text("Scan a package barcode") },
         text = {
             AndroidView(
                 factory = { viewContext ->
@@ -57,7 +57,7 @@ fun BarcodeScannerDialog(
                 modifier = Modifier.fillMaxWidth().height(360.dp)
             )
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Chiudi") } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
     )
 
     DisposableEffect(previewView, lifecycleOwner) {

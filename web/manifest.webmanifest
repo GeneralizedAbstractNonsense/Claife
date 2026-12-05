@@ -1,9 +1,9 @@
 {
   "id": "./",
-  "name": "Claife · Diario salute",
+  "name": "Claife · Health Journal",
   "short_name": "Claife",
-  "description": "Diario offline-first per nutrizione, attività e salute personale.",
-  "lang": "it",
+  "description": "An offline-first journal for nutrition, activity and personal health.",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
