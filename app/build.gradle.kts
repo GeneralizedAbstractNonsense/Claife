@@ -17,6 +17,12 @@ android {
         versionName = "1.0.0"
     }
 
+    sourceSets {
+        getByName("main") {
+            assets.srcDir("../web")
+        }
+    }
+
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -36,6 +42,7 @@ dependencies {
     androidTestImplementation(composeBom)
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.webkit:webkit:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0")
     implementation("androidx.camera:camera-camera2:1.4.2")

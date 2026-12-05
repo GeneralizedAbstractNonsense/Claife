@@ -8,7 +8,7 @@
   <strong>All you need, where it should be.</strong>
 </p>
 
-Claife is a personal health journal for nutrition, physical activity, medication, weight and clinical records. The Android app is built with Kotlin, Jetpack Compose Material 3, Room, Coroutines and Flow. The companion web app is an installable Progressive Web App (PWA).
+Claife is a personal health journal for nutrition, physical activity, medication, weight and clinical records. The Android app embeds the local HTML, CSS and JavaScript interface in a WebView, so the app shell works offline without downloading web assets. Kotlin and Room provide native barcode scanning, backup handling and legacy data migration. The same interface is also an installable Progressive Web App (PWA).
 
 <p align="center">
   <a href="https://generalizedabstractnonsense.github.io/Claife/">Website</a> ·
@@ -23,7 +23,7 @@ Claife is a personal health journal for nutrition, physical activity, medication
 
 ## Android
 
-The Android app includes date navigation, a daily food diary, food search and barcode scanning, ingredient-based recipes, nutrition summaries, walking-energy estimates, weight history, medication reminders, dated blood-test records, profile-based metabolic estimates, shopping notes, and JSON/PDF exports. First-run setup supports step-by-step profile entry or importing an existing JSON backup.
+The app includes date navigation, a daily food diary, food search and barcode scanning, ingredient-based recipes, daily and period nutrition summaries, walking-energy estimates, optional cycle tracking, weight history, medication reminders, dated blood-test records, profile-based metabolic estimates, shopping notes, and JSON/PDF exports. First-run setup supports step-by-step profile entry or importing an existing JSON backup. On upgrade, existing Room data is migrated into the WebView store once; the Room database is retained as the source for that migration.
 
 Build and unit tests run automatically in GitHub Actions on pushes and pull requests. The debug APK is uploaded as the `claife-android-debug` workflow artifact.
 
@@ -35,7 +35,11 @@ To build locally with Android SDK 35 installed:
 
 ## Web app
 
-The PWA is in [`web/`](./web/). GitHub Actions publishes it to GitHub Pages when web files change. Enable **Settings → Pages → Build and deployment → GitHub Actions** in the repository to publish the first deployment. The service worker caches the app shell; browser data is stored locally on that device.
+The shared web interface is in [`web/`](./web/). GitHub Actions publishes it to GitHub Pages when web files change. Enable **Settings → Pages → Build and deployment → GitHub Actions** in the repository to publish the first deployment. The service worker caches the app shell; browser data is stored locally on that device. Barcode lookup needs an internet connection, but manually entered foods, recipes and saved data remain available offline.
+
+## User experience
+
+The interface uses a vertically stacked layout, wrapped controls, large touch targets, safe-area spacing and full-screen mobile dialogs with back/close and swipe dismissal. The date strip supports browsing past and future days without a fixed endpoint. Cycle tracking is opt-in and does not predict periods or fertility. These are heuristic design choices informed by Apple’s [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/); no participant-based user study has been conducted.
 
 ## Privacy and health information
 

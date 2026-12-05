@@ -29,8 +29,29 @@ interface ClaifeDao {
     @Query("SELECT * FROM DailyLogEntity WHERE date = :date ORDER BY timeEpochMillis")
     fun observeDailyLogs(date: String): Flow<List<DailyLogEntity>>
 
+    @Query("SELECT * FROM DailyLogEntity WHERE date BETWEEN :fromDate AND :toDate ORDER BY date, timeEpochMillis")
+    fun observeDailyLogsBetween(fromDate: String, toDate: String): Flow<List<DailyLogEntity>>
+
+    @Query("SELECT * FROM DailyLogEntity ORDER BY date, timeEpochMillis")
+    suspend fun allDailyLogs(): List<DailyLogEntity>
+
     @Insert
     suspend fun addDailyLog(log: DailyLogEntity): Long
+
+    @Query("SELECT * FROM CycleEntryEntity ORDER BY date DESC")
+    fun observeCycleEntries(): Flow<List<CycleEntryEntity>>
+
+    @Query("SELECT * FROM CycleEntryEntity ORDER BY date DESC")
+    suspend fun allCycleEntries(): List<CycleEntryEntity>
+
+    @Query("SELECT * FROM CycleEntryEntity WHERE date = :date LIMIT 1")
+    suspend fun cycleEntryForDate(date: String): CycleEntryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveCycleEntry(entry: CycleEntryEntity)
+
+    @Query("DELETE FROM CycleEntryEntity WHERE date = :date")
+    suspend fun deleteCycleEntry(date: String)
 
     @Query("DELETE FROM DailyLogEntity WHERE id = :id")
     suspend fun deleteDailyLog(id: Long)
@@ -41,11 +62,17 @@ interface ClaifeDao {
     @Query("SELECT * FROM WalkingSessionEntity WHERE date = :date ORDER BY id")
     fun observeWalkingForDate(date: String): Flow<List<WalkingSessionEntity>>
 
+    @Query("SELECT * FROM WalkingSessionEntity ORDER BY date")
+    suspend fun allWalkingSessions(): List<WalkingSessionEntity>
+
     @Insert
     suspend fun addWalkingSession(session: WalkingSessionEntity)
 
     @Query("SELECT * FROM WeightEntryEntity ORDER BY date DESC")
     fun observeWeights(): Flow<List<WeightEntryEntity>>
+
+    @Query("SELECT * FROM WeightEntryEntity ORDER BY date")
+    suspend fun allWeights(): List<WeightEntryEntity>
 
     @Insert
     suspend fun addWeight(entry: WeightEntryEntity)
@@ -59,11 +86,17 @@ interface ClaifeDao {
     @Query("SELECT * FROM MedicationIntakeEntity WHERE date = :date ORDER BY medicationName")
     fun observeMedicationIntakes(date: String): Flow<List<MedicationIntakeEntity>>
 
+    @Query("SELECT * FROM MedicationIntakeEntity ORDER BY date")
+    suspend fun allMedicationIntakes(): List<MedicationIntakeEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveMedicationIntake(intake: MedicationIntakeEntity)
 
     @Query("SELECT * FROM BloodTestEntity ORDER BY date DESC, timeEpochMillis DESC")
     fun observeBloodTests(): Flow<List<BloodTestEntity>>
+
+    @Query("SELECT * FROM BloodTestEntity ORDER BY date, timeEpochMillis")
+    suspend fun allBloodTests(): List<BloodTestEntity>
 
     @Insert
     suspend fun addBloodTest(test: BloodTestEntity)
@@ -103,6 +136,9 @@ interface ClaifeDao {
 
     @Query("SELECT * FROM ShoppingItemEntity ORDER BY name")
     suspend fun shoppingItemsForExport(): List<ShoppingItemEntity>
+
+    @Query("SELECT * FROM NoteEntity ORDER BY updatedAtEpochMillis DESC LIMIT 1")
+    suspend fun latestNoteForExport(): NoteEntity?
 
     @Query("SELECT * FROM NoteEntity ORDER BY updatedAtEpochMillis DESC LIMIT 1")
     fun observeLatestNote(): Flow<NoteEntity?>

@@ -9,13 +9,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
-        FoodEntity::class, DailyLogEntity::class, SpecialSpoonEntity::class,
+        FoodEntity::class, DailyLogEntity::class, CycleEntryEntity::class, SpecialSpoonEntity::class,
         WalkingSessionEntity::class, WeightEntryEntity::class, MedicationEntity::class,
         MedicationIntakeEntity::class, BloodTestEntity::class, RecipeEntity::class,
         RecipeIngredientEntity::class, ShoppingItemEntity::class, NoteEntity::class,
         UserProfileEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class ClaifeDatabase : RoomDatabase() {
@@ -56,13 +56,38 @@ abstract class ClaifeDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE DailyLogEntity ADD COLUMN mealStartTime TEXT DEFAULT NULL")
+                database.execSQL("ALTER TABLE DailyLogEntity ADD COLUMN mealEndTime TEXT DEFAULT NULL")
+                database.execSQL("ALTER TABLE UserProfileEntity ADD COLUMN cycleTrackingEnabled INTEGER NOT NULL DEFAULT 0")
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `CycleEntryEntity` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `date` TEXT NOT NULL,
+                        `flowLevel` TEXT NOT NULL,
+                        `periodStarted` INTEGER NOT NULL,
+                        `periodEnded` INTEGER NOT NULL,
+                        `painLevel` INTEGER NOT NULL,
+                        `symptoms` TEXT NOT NULL,
+                        `mood` TEXT NOT NULL,
+                        `discharge` TEXT NOT NULL,
+                        `note` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_CycleEntryEntity_date` ON `CycleEntryEntity` (`date`)")
+            }
+        }
+
         fun getInstance(context: Context): ClaifeDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     ClaifeDatabase::class.java,
                     "claife.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
             }
     }
 }

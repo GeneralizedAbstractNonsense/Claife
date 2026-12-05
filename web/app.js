@@ -9,15 +9,18 @@ const defaultProfile = () => ({
   onboardingComplete: false, biologicalSelection: "F", isTrans: false, isOnHormones: false,
   hormoneType: "", hormoneRegimen: "", hormoneDosage: "", hormoneStartDate: "", monthsAtTargetHormone: 0,
   hormoneLevelsAtTarget: false, intersexProfileType: "condition", intersexCondition: "", customIntersexCondition: "",
-  chromosomes: "XX", estradiolPgMl: null, testosteroneNgDl: null, bodyFatPercent: null, menstrualCycleActive: false
+  chromosomes: "XX", estradiolPgMl: null, testosteroneNgDl: null, bodyFatPercent: null,
+  menstrualCycleActive: false, cycleTrackingEnabled: false
 });
 const fresh = () => ({
-  foods: [], diary: [], walks: [], weights: [], meds: [], intakes: [], recipes: [], bloodTests: [],
+  foods: [], diary: [], walks: [], weights: [], meds: [], intakes: [], recipes: [], bloodTests: [], cycleEntries: [],
   shopping: [], note: "", selectedDate: today, profile: defaultProfile()
 });
 let db;
+let hasSavedWebData = false;
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || "null");
+  hasSavedWebData = Boolean(saved);
   db = { ...fresh(), ...(saved || {}), profile: { ...defaultProfile(), ...(saved?.profile || {}) } };
   if (saved?.profile && !Object.hasOwn(saved.profile, "onboardingComplete")) db.profile.onboardingComplete = true;
 } catch {
@@ -28,11 +31,12 @@ function toLocalDateTime(epochMillis) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 const $ = (selector) => document.querySelector(selector);
-const persist = () => { localStorage.setItem(KEY, JSON.stringify(db)); render(); };
+const persist = () => { localStorage.setItem(KEY, JSON.stringify(db)); window.claifeHasLocalData = true; render(); };
 const safe = (value) => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const toast = (message) => { const el = $("#toast"); el.textContent = message; el.classList.add("show"); setTimeout(() => el.classList.remove("show"), 2300); };
 const byId = (id) => document.getElementById(id);
 const selectedDay = () => db.selectedDate || today;
+window.claifeHasLocalData = hasSavedWebData;
 let pendingFood = null;
 let pendingRecipe = null;
 let recipeDraft = [];
@@ -112,7 +116,8 @@ function renderDayStrip(center = false) {
     const date = dateKey(new Date(new Date(`${today}T12:00:00`).getTime() + distance * 86400000));
     const value = new Date(`${date}T12:00:00`);
     const selected = date === selectedDay();
-    return `<button class="day-chip${selected ? " selected" : ""}" data-day="${date}" aria-pressed="${selected}"><small>${new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(value)}</small><b>${value.getDate()}</b></button>`;
+    const label = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(value);
+    return `<button class="day-chip${selected ? " selected" : ""}" data-day="${date}" aria-label="${label}" aria-pressed="${selected}" ${date === today ? 'aria-current="date"' : ""}><small>${new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(value)}</small><b>${value.getDate()}</b></button>`;
   }).join("");
   if (center || lastCenteredDay !== selectedDay()) {
     lastCenteredDay = selectedDay();
@@ -123,10 +128,15 @@ function renderDayStrip(center = false) {
 }
 function renderFoodPicker() {
   const query = $("#food-picker-search")?.value.trim().toLocaleLowerCase() || "";
-  const matching = db.foods.filter(food => food.name.toLocaleLowerCase().includes(query));
-  $("#food-picker-results").innerHTML = matching.length
-    ? matching.slice(0, 40).map(food => `<article class="entry"><div class="entry-body"><strong>${safe(food.name)}</strong><small>${Math.round(food.calories)} kcal / 100 g</small></div><button class="text-button" data-select-food="${safe(food.id)}" aria-label="Select ${safe(food.name)}">＋</button></article>`).join("")
-    : `<p class="muted">${db.foods.length ? "No matching foods." : "Create a food or scan a package barcode."}</p>`;
+  const matchingFoods = db.foods.filter(food => food.name.toLocaleLowerCase().includes(query));
+  const matchingRecipes = db.recipes.filter(recipe => recipe.name.toLocaleLowerCase().includes(query));
+  const results = [
+    ...matchingFoods.map(food => `<article class="entry"><div class="entry-body"><strong>${safe(food.name)}</strong><small>${Math.round(food.calories)} kcal / 100 g · Food</small></div><button class="text-button" data-select-food="${safe(food.id)}" aria-label="Select ${safe(food.name)}">＋</button></article>`),
+    ...matchingRecipes.map(recipe => `<article class="entry"><div class="entry-body"><strong>${safe(recipe.name)}</strong><small>${Math.round(recipe.calories * 100 / Math.max(1, recipe.totalWeightGrams || 100))} kcal / 100 g · Recipe</small></div><button class="text-button" data-select-recipe="${safe(recipe.id)}" aria-label="Select recipe ${safe(recipe.name)}">＋</button></article>`)
+  ].slice(0, 40);
+  $("#food-picker-results").innerHTML = results.length
+    ? results.join("")
+    : `<p class="muted">${db.foods.length || db.recipes.length ? "No matching foods or recipes." : "Create a food, build a recipe, or scan a package."}</p>`;
 }
 function clinicalProfileMarkup(profile, prefix = "profile") {
   const field = (label, key, type = "text", value = profile[key] ?? "", attrs = "") =>
@@ -185,6 +195,101 @@ function renderBloodTests() {
     return `<article class="entry"><div class="entry-body"><strong>${safe(test.name)} · ${safe(test.value)} ${safe(test.unit)}</strong><small>${safe(test.datetime?.replace("T", " ") || "")} · Lab range ${safe(test.min)}–${safe(test.max)} ${safe(test.unit)}</small></div><b class="${normal ? "normal-value" : "abnormal-value"}">${normal ? "In range" : "Out of range"}</b></article>`;
   }).join("") : `<p class="muted">Add results with their laboratory range to see changes over time.</p>`;
 }
+function macroMarkup(logs, calorieGoal, divisor = 1) {
+  const amounts = {
+    Protein: logs.reduce((sum, item) => sum + item.protein, 0) / divisor,
+    Carbohydrates: logs.reduce((sum, item) => sum + item.carbs, 0) / divisor,
+    Fat: logs.reduce((sum, item) => sum + item.fat, 0) / divisor,
+    Fibre: logs.reduce((sum, item) => sum + item.fiber, 0) / divisor
+  };
+  const references = {
+    Protein: Math.round(db.profile.weight * 1.2),
+    Carbohydrates: Math.round(calorieGoal * 0.5 / 4),
+    Fat: Math.round(calorieGoal * 0.3 / 9),
+    Fibre: 25
+  };
+  const classes = { Protein: "macro-protein", Carbohydrates: "macro-carbs", Fat: "macro-fat", Fibre: "macro-fiber" };
+  return Object.entries(amounts).map(([name, amount]) =>
+    `<div><div class="macro-head"><b class="${classes[name]}">${name}</b><span>${Math.round(amount)} / ${references[name]} g</span></div><div class="macro-track"><i class="${classes[name]}" style="width:${Math.min(100, amount / Math.max(1, references[name]) * 100)}%"></i></div></div>`
+  ).join("");
+}
+function renderNutritionStats() {
+  const period = Number(document.querySelector("[data-stats-period].selected")?.dataset.statsPeriod || 7);
+  const end = new Date(`${selectedDay()}T12:00:00`);
+  const start = new Date(end);
+  start.setDate(start.getDate() - period + 1);
+  const from = dateKey(start), to = selectedDay();
+  const rows = db.diary.filter(item => item.date >= from && item.date <= to);
+  const calories = rows.reduce((sum, item) => sum + item.calories, 0);
+  const daysWithEntries = new Set(rows.map(item => item.date)).size;
+  const average = Math.round(calories / period);
+  const activeAverage = Math.round(calories / Math.max(1, daysWithEntries));
+  const goal = energy().goal;
+  $("#nutrition-period-caption").textContent = `${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(start)} – ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(end)}`;
+  $("#nutrition-period-summary").innerHTML = `
+    <div><small>Daily average</small><strong>${average} kcal</strong></div>
+    <div><small>Logged days</small><strong>${daysWithEntries} / ${period}</strong></div>
+    <div><small>Average on logged days</small><strong>${activeAverage} kcal</strong></div>`;
+  $("#nutrition-period-macros").innerHTML = macroMarkup(rows, goal, period);
+}
+function renderCycleTracker() {
+  const enabled = Boolean(db.profile.cycleTrackingEnabled);
+  $("#cycle-enabled").checked = enabled;
+  const root = $("#cycle-tracker-fields");
+  if (!enabled) {
+    root.innerHTML = "";
+    $("#cycle-history").innerHTML = "";
+    return;
+  }
+  const entry = db.cycleEntries.find(item => item.date === selectedDay()) || {};
+  const symptoms = new Set(String(entry.symptoms || "").split("|").filter(Boolean));
+  const symptomOptions = ["Cramps", "Headache", "Bloating", "Fatigue", "Breast tenderness", "Mood changes"];
+  root.innerHTML = `<form id="cycle-entry-form" class="cycle-entry-form">
+    <p class="muted">For ${safe(selectedDay())} · your entries stay on this device.</p>
+    <div class="form-grid">
+      <label>Bleeding<select name="flowLevel">
+        ${[["none","No bleeding / not recorded"],["spotting","Spotting"],["light","Light"],["medium","Medium"],["heavy","Heavy"]].map(([value,label]) => `<option value="${value}" ${entry.flowLevel === value ? "selected" : ""}>${label}</option>`).join("")}
+      </select></label>
+      <label>Mood (optional)<select name="mood">
+        ${["","Good","Low","Anxious","Irritable","Other"].map(value => `<option value="${safe(value)}" ${entry.mood === value ? "selected" : ""}>${value || "Not recorded"}</option>`).join("")}
+      </select></label>
+      <label>Discharge (optional)<select name="discharge">
+        ${["","Dry","Sticky","Creamy","Egg-white","Other"].map(value => `<option value="${safe(value)}" ${entry.discharge === value ? "selected" : ""}>${value || "Not recorded"}</option>`).join("")}
+      </select></label>
+      <label>Pain or cramps (0–10)<input name="painLevel" type="range" min="0" max="10" value="${Number(entry.painLevel || 0)}"><output id="cycle-pain-value">${Number(entry.painLevel || 0)}</output></label>
+    </div>
+    <div class="cycle-checks">
+      <label class="check-row"><input name="periodStarted" type="checkbox" ${entry.periodStarted ? "checked" : ""}> Period started today</label>
+      <label class="check-row"><input name="periodEnded" type="checkbox" ${entry.periodEnded ? "checked" : ""}> Period ended today</label>
+    </div>
+    <fieldset><legend>Symptoms (optional)</legend><div class="cycle-symptoms">
+      ${symptomOptions.map(value => `<label class="check-row"><input type="checkbox" name="symptoms" value="${value}" ${symptoms.has(value) ? "checked" : ""}> ${value}</label>`).join("")}
+    </div></fieldset>
+    <label>Personal note (optional)<textarea name="note" rows="2" maxlength="500">${safe(entry.note || "")}</textarea></label>
+    <button class="button full" type="submit">Save this day</button>
+  </form>`;
+  root.querySelector('[name="painLevel"]').addEventListener("input", event => {
+    $("#cycle-pain-value").value = event.target.value;
+    $("#cycle-pain-value").textContent = event.target.value;
+  });
+  root.querySelector("#cycle-entry-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const saved = {
+      id: entry.id || crypto.randomUUID(), date: selectedDay(), flowLevel: form.get("flowLevel"),
+      periodStarted: form.has("periodStarted"), periodEnded: form.has("periodEnded"),
+      painLevel: Number(form.get("painLevel") || 0), symptoms: form.getAll("symptoms").join("|"),
+      mood: form.get("mood"), discharge: form.get("discharge"), note: String(form.get("note") || "").trim()
+    };
+    db.cycleEntries = [...db.cycleEntries.filter(item => item.date !== saved.date), saved];
+    persist();
+    toast("Cycle entry saved on this device.");
+  });
+  const history = db.cycleEntries.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+  $("#cycle-history").innerHTML = history.length
+    ? `<h3 class="section-heading">Recent cycle entries</h3>${history.map(item => `<article class="entry"><div class="entry-body"><strong>${safe(item.date)} · ${safe(item.flowLevel || "No bleeding")}</strong><small>Pain ${Number(item.painLevel || 0)}/10${item.symptoms ? ` · ${safe(item.symptoms.split("|").join(", "))}` : ""}${item.mood ? ` · ${safe(item.mood)}` : ""}</small></div></article>`).join("")}`
+    : `<p class="muted">Your saved entries will appear here. No cycle estimates are generated.</p>`;
+}
 function renderRecipeBuilder() {
   const query = $("#recipe-food-search").value.trim().toLocaleLowerCase();
   const foods = db.foods.filter(food => food.name.toLocaleLowerCase().includes(query));
@@ -207,6 +312,9 @@ function render() {
   const displayName = db.profile.name?.trim() || "friend";
   const selectedDateValue = new Date(`${day}T12:00:00`);
   $("#today-label").textContent = new Intl.DateTimeFormat("en-US", { weekday: "long", day: "numeric", month: "long" }).format(selectedDateValue);
+  $("#calendar-month-label").textContent = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(selectedDateValue);
+  $("#calendar-date-picker").value = day;
+  $("#home-nutrients-heading").textContent = `Nutrients for ${day === today ? "today" : selectedDateValue.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
   $("#selected-date-type").textContent = day > today ? "Planning ahead" : day < today ? "Past day" : "Today";
   $("#nutrition-date-label").textContent = `NUTRITION · ${day === today ? "TODAY" : selectedDateValue.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase()}`;
   $("#go-to-today").hidden = day === today;
@@ -219,19 +327,20 @@ function render() {
   $("#burned").textContent = `${Math.round(burned)} kcal`;
   $("#goal").textContent = `${goal} kcal`;
   $("#calorie-progress").style.width = `${Math.min(100, intake / Math.max(1, goal) * 100)}%`;
-  $("#diary-list").innerHTML = logs.length ? logs.map(x => `<article class="entry"><div class="entry-body"><strong>${safe(x.name)} · ${safe(x.meal)}</strong><small>${x.grams} g · ${Math.round(x.calories)} kcal</small></div><button class="remove" data-delete-log="${x.id}" aria-label="Remove">×</button></article>`).join("") : `<article class="compact muted">Nothing logged for this day yet. Use + Food to add an item.</article>`;
+  $("#diary-list").innerHTML = logs.length ? logs.map(x => {
+    const times = x.mealStartTime || x.mealEndTime ? ` · ${x.mealStartTime || "—"}–${x.mealEndTime || "—"}` : "";
+    return `<article class="entry"><div class="entry-body"><strong>${safe(x.name)} · ${safe(x.meal)}</strong><small>${x.grams} g · ${Math.round(x.calories)} kcal${times}</small></div><button class="remove" data-delete-log="${x.id}" aria-label="Remove">×</button></article>`;
+  }).join("") : `<article class="compact muted">Nothing logged for this day yet. Use + Food to add an item.</article>`;
   const todayWalks = db.walks.filter(x => x.date === day);
   $("#activity-day-label").textContent = `Activity logged ${day === today ? "today" : day > today ? "on this future day" : "on this day"}`;
   $("#walk-summary").textContent = todayWalks.length ? `${todayWalks.reduce((n, x) => n + x.distance, 0).toFixed(1)} km · ${Math.round(burned)} kcal` : "No walk logged";
   $("#activity-estimate").textContent = `${activity} · average ${Math.round(minutes)} walking minutes per day over the last 7 days.`;
   $("#food-list").innerHTML = db.foods.length ? db.foods.map(f => `<article class="entry"><div class="entry-body"><strong>${safe(f.name)}</strong><small>${f.calories} kcal · P ${f.protein} g · C ${f.carbs} g · F ${f.fat} g / 100 g</small></div><button class="text-button" data-log-food="${f.id}" aria-label="Add ${safe(f.name)} to diary">＋</button></article>`).join("") : `<p class="muted">Add foods to build your diary.</p>`;
   renderFoodPicker();
-  $("#macro-summary").innerHTML = [
-    ["Protein", logs.reduce((n, x) => n + x.protein, 0), Math.round(db.profile.weight * 1.2), "macro-protein"],
-    ["Carbohydrates", logs.reduce((n, x) => n + x.carbs, 0), Math.round(goal * .5 / 4), "macro-carbs"],
-    ["Fat", logs.reduce((n, x) => n + x.fat, 0), Math.round(goal * .3 / 9), "macro-fat"],
-    ["Fiber", logs.reduce((n, x) => n + x.fiber, 0), 25, "macro-fiber"]
-  ].map(([label, amount, ref, cls]) => `<div><div class="macro-head"><b class="${cls}">${label}</b><span>${Math.round(amount)} / ${ref} g</span></div><div class="macro-track"><i class="${cls}" style="width:${Math.min(100, amount / Math.max(1, ref) * 100)}%"></i></div></div>`).join("");
+  $("#macro-summary").innerHTML = macroMarkup(logs, goal);
+  $("#home-macro-summary").innerHTML = macroMarkup(logs, goal);
+  renderNutritionStats();
+  renderCycleTracker();
   $("#profile-summary").innerHTML = `<p><b>${safe(displayName)}</b> · ${db.profile.weight} kg → ${db.profile.target} kg goal</p><p class="muted">BMR ${bmr} kcal (${clinicalEstimate(db.profile).formula}) · TDEE ${tdee} kcal<br>Activity ${activity} · daily goal ${goal} kcal · ${clinicalEstimate(db.profile).referenceProfile} reference profile</p>`;
   $("#profile-meds").innerHTML = db.meds.length ? db.meds.map(m => {
     const taken = db.intakes.some(i => i.date === day && i.id === m.id);
@@ -319,6 +428,7 @@ function normalizeImportedBackup(backup) {
     testosteroneNgDl: clinical.testosteroneNgDl ?? db.profile.testosteroneNgDl,
     bodyFatPercent: clinical.bodyFatPercent ?? db.profile.bodyFatPercent,
     menstrualCycleActive: clinical.menstrualCycleActive ?? db.profile.menstrualCycleActive,
+    cycleTrackingEnabled: clinical.cycleTrackingEnabled ?? sourceProfile.cycleTrackingEnabled ?? db.profile.cycleTrackingEnabled,
     onboardingComplete: true
   };
   const foods = backup.foods || [];
@@ -345,7 +455,8 @@ function normalizeImportedBackup(backup) {
     foodId: foodIdMap.get(String(item.foodId)) || foodIdMap.get(String(item.name || item.food || item.foodName || "").toLowerCase()) || null,
     grams: Number(item.grams ?? item.quantityGrams ?? 0), calories: Number(item.calories || 0),
     protein: Number(item.protein ?? item.proteinGrams ?? 0), carbs: Number(item.carbs ?? item.carbsGrams ?? 0),
-    fat: Number(item.fat ?? item.fatGrams ?? 0), fiber: Number(item.fiber ?? item.fiberGrams ?? 0)
+    fat: Number(item.fat ?? item.fatGrams ?? 0), fiber: Number(item.fiber ?? item.fiberGrams ?? 0),
+    mealStartTime: item.mealStartTime || "", mealEndTime: item.mealEndTime || ""
   })));
   db.walks.push(...(backup.walks || backup.walking || []).map(item => ({
     id: crypto.randomUUID(), date: item.date || today, distance: Number(item.distance ?? item.distanceKm ?? 0),
@@ -370,6 +481,13 @@ function normalizeImportedBackup(backup) {
     datetime: item.datetime || (item.timeEpochMillis ? toLocalDateTime(Number(item.timeEpochMillis)) :
       item.date ? `${item.date}T${String(item.time || "00:00").slice(0, 5)}` : today + "T00:00")
   })));
+  db.cycleEntries.push(...(backup.cycleEntries || []).map(item => ({
+    id: String(item.id || crypto.randomUUID()), date: item.date || today,
+    flowLevel: item.flowLevel || "none", periodStarted: Boolean(item.periodStarted),
+    periodEnded: Boolean(item.periodEnded), painLevel: Number(item.painLevel || 0),
+    symptoms: Array.isArray(item.symptoms) ? item.symptoms.join("|") : String(item.symptoms || ""),
+    mood: item.mood || "", discharge: item.discharge || "", note: item.note || ""
+  })));
   db.recipes.push(...(backup.recipes || []).map(item => ({
     id: String(item.id || crypto.randomUUID()), name: item.name || "Imported recipe",
     calories: Number(item.calories ?? item.caloriesPerServing ?? 0),
@@ -390,6 +508,19 @@ function normalizeImportedBackup(backup) {
   localStorage.setItem(KEY, JSON.stringify(db));
   render();
 }
+window.claifeImportLegacyBackup = raw => {
+  if (window.claifeHasLocalData) return true;
+  try {
+    normalizeImportedBackup(JSON.parse(raw));
+    window.claifeHasLocalData = true;
+    byId("onboarding-dialog").close();
+    toast("Your existing Claife data has been moved to this app.");
+    return true;
+  } catch {
+    toast("Could not migrate the existing Claife data.");
+    return false;
+  }
+};
 function openDialog(id) {
   if (id === "food-picker-dialog") renderFoodPicker();
   if (id === "recipe-dialog") {
@@ -423,10 +554,33 @@ $("#close-drawer").addEventListener("click", closeDrawer);
 $("#scrim").addEventListener("click", closeDrawer);
 function closeDrawer() { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("open"); }
 $("#go-to-today").addEventListener("click", () => { db.selectedDate = today; persist(); });
+const shiftSelectedDay = amount => {
+  const date = new Date(`${selectedDay()}T12:00:00`);
+  date.setDate(date.getDate() + amount);
+  db.selectedDate = dateKey(date);
+  persist();
+};
+$("#previous-day").addEventListener("click", () => shiftSelectedDay(-1));
+$("#next-day").addEventListener("click", () => shiftSelectedDay(1));
+$("#calendar-date-picker").addEventListener("change", event => {
+  if (event.target.value) { db.selectedDate = event.target.value; persist(); }
+});
+$("#cycle-enabled").addEventListener("change", event => {
+  db.profile.cycleTrackingEnabled = event.target.checked;
+  persist();
+});
 $("#day-strip").addEventListener("click", event => {
   const day = event.target.closest("[data-day]")?.dataset.day;
   if (day && day !== selectedDay()) { db.selectedDate = day; persist(); }
 });
+document.querySelectorAll("[data-stats-period]").forEach(button => button.addEventListener("click", () => {
+  document.querySelectorAll("[data-stats-period]").forEach(item => {
+    const selected = item === button;
+    item.classList.toggle("selected", selected);
+    item.setAttribute("aria-pressed", String(selected));
+  });
+  renderNutritionStats();
+}));
 $("#day-strip").addEventListener("scroll", event => {
   if (expandingDays) return;
   const strip = event.currentTarget;
@@ -450,6 +604,10 @@ $("#create-food").addEventListener("click", () => {
   openDialog("food-dialog");
 });
 $("#scan-barcode").addEventListener("click", async () => {
+  if (window.AndroidBridge?.scanBarcode) {
+    window.AndroidBridge.scanBarcode();
+    return;
+  }
   byId("barcode-dialog").showModal();
   const message = $("#barcode-message");
   if (!("BarcodeDetector" in window) || !navigator.mediaDevices?.getUserMedia) {
@@ -486,6 +644,8 @@ $("#scan-barcode").addEventListener("click", async () => {
     message.textContent = error.name === "NotAllowedError" ? "Camera permission is needed to scan a barcode." : "Camera is unavailable. You can search or create the food instead.";
   }
 });
+window.claifeReceiveBarcode = barcode => importBarcodeFood(barcode);
+window.claifeScannerUnavailable = () => toast("Camera permission is needed to scan a package barcode.");
 function stopBarcodeScanner() {
   if (barcodeStream) barcodeStream.getTracks().forEach(track => track.stop());
   barcodeStream = null;
@@ -541,7 +701,8 @@ $("#food-amount-form").addEventListener("submit", e => {
   db.diary.push({
     ...pendingFood, id: crypto.randomUUID(), date: selectedDay(), meal: form.get("meal"), grams,
     calories: pendingFood.calories * factor, protein: pendingFood.protein * factor, carbs: pendingFood.carbs * factor,
-    fat: pendingFood.fat * factor, fiber: pendingFood.fiber * factor
+    fat: pendingFood.fat * factor, fiber: pendingFood.fiber * factor,
+    mealStartTime: form.get("mealStartTime") || "", mealEndTime: form.get("mealEndTime") || ""
   });
   e.currentTarget.reset(); byId("food-amount-dialog").close(); pendingFood = null; persist();
 });
@@ -571,9 +732,9 @@ $("#recipe-form").addEventListener("submit", e => {
   const totals = ingredients.reduce((result, item) => {
     const food = db.foods.find(entry => entry.id === item.foodId);
     if (!food) return result;
-    for (const key of ["calories", "protein", "carbs", "fat"]) result[key] += Number(food[key] || 0) * item.grams / 100;
+    for (const key of ["calories", "protein", "carbs", "fat", "fiber"]) result[key] += Number(food[key] || 0) * item.grams / 100;
     return result;
-  }, { calories: 0, protein: 0, carbs: 0, fat: 0 });
+  }, { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 });
   if (!name || !ingredients.length || !(totalWeightGrams > 0)) return;
   db.recipes.push({ id: crypto.randomUUID(), name, ...totals, totalWeightGrams, ingredients });
   byId("recipe-dialog").close(); persist(); toast("Recipe saved.");
@@ -587,7 +748,8 @@ $("#recipe-amount-form").addEventListener("submit", e => {
   db.diary.push({
     id: crypto.randomUUID(), name: pendingRecipe.name, meal: form.get("meal"), date: selectedDay(), grams,
     calories: pendingRecipe.calories * portion, protein: pendingRecipe.protein * portion,
-    carbs: pendingRecipe.carbs * portion, fat: pendingRecipe.fat * portion, fiber: 0
+    carbs: pendingRecipe.carbs * portion, fat: pendingRecipe.fat * portion, fiber: pendingRecipe.fiber * portion,
+    mealStartTime: form.get("mealStartTime") || "", mealEndTime: form.get("mealEndTime") || ""
   });
   byId("recipe-amount-dialog").close(); e.currentTarget.reset(); pendingRecipe = null; persist();
 });
@@ -609,6 +771,16 @@ document.addEventListener("click", e => {
   if (selectedFood) {
     const food = db.foods.find(item => String(item.id) === String(selectedFood.dataset.selectFood || selectedFood.dataset.logFood));
     if (food) { byId("food-picker-dialog").close(); openFoodAmount(food); }
+  }
+  const selectedRecipe = e.target.closest("[data-select-recipe]");
+  if (selectedRecipe) {
+    pendingRecipe = db.recipes.find(item => String(item.id) === String(selectedRecipe.dataset.selectRecipe));
+    if (pendingRecipe) {
+      $("#food-picker-dialog").close();
+      $("#recipe-amount-title").textContent = `Add ${pendingRecipe.name}`;
+      $("#recipe-amount-form").elements.grams.value = "100";
+      byId("recipe-amount-dialog").showModal();
+    }
   }
   const addIngredient = e.target.closest("[data-add-recipe-food]");
   if (addIngredient) {
@@ -681,9 +853,36 @@ $("#export-json").addEventListener("click", () => {
     weights: db.weights.filter(x => between(x.date)), medications: db.meds,
     intakes: db.intakes.filter(x => between(x.date)),
     bloodTests: db.bloodTests.filter(test => between(String(test.datetime || "").slice(0, 10))),
+    cycleEntries: db.cycleEntries.filter(entry => between(entry.date)),
     foods: db.foods, recipes: db.recipes, shopping: db.shopping, note: db.note
   };
-  const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" })); link.download = `claife-${dateKey(start)}-${dateKey(end)}.json`; link.click(); URL.revokeObjectURL(link.href);
+  const contents = JSON.stringify(backup, null, 2), fileName = `claife-${dateKey(start)}-${dateKey(end)}.json`;
+  if (window.AndroidBridge?.saveJson) {
+    window.AndroidBridge.saveJson(contents, fileName);
+  } else {
+    const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob([contents], { type: "application/json" })); link.download = fileName; link.click(); URL.revokeObjectURL(link.href);
+  }
+});
+window.claifeHandleBack = () => {
+  const openDialog = [...document.querySelectorAll("dialog[open]")].at(-1);
+  if (openDialog) { openDialog.close(); return true; }
+  if ($("#drawer").classList.contains("open")) { closeDrawer(); return true; }
+  return false;
+};
+document.querySelectorAll("dialog").forEach(dialog => {
+  let start = null;
+  dialog.addEventListener("touchstart", event => {
+    if (event.target.closest("input,textarea,select,button")) { start = null; return; }
+    const touch = event.changedTouches[0];
+    start = { x: touch.clientX, y: touch.clientY };
+  }, { passive: true });
+  dialog.addEventListener("touchend", event => {
+    if (!start) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
+    if (Math.abs(dx) > 110 && Math.abs(dx) > Math.abs(dy) * 1.3) dialog.close();
+    start = null;
+  }, { passive: true });
 });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
 render();

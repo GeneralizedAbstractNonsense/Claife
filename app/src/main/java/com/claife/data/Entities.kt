@@ -41,7 +41,23 @@ data class DailyLogEntity(
     val proteinGrams: Double = 0.0,
     val carbsGrams: Double = 0.0,
     val fatGrams: Double = 0.0,
-    val fiberGrams: Double = 0.0
+    val fiberGrams: Double = 0.0,
+    @ColumnInfo(defaultValue = "NULL") val mealStartTime: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val mealEndTime: String? = null
+)
+
+@Entity(indices = [Index(value = ["date"], unique = true)])
+data class CycleEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val date: String,
+    val flowLevel: String = "none",
+    val periodStarted: Boolean = false,
+    val periodEnded: Boolean = false,
+    val painLevel: Int = 0,
+    val symptoms: String = "",
+    val mood: String = "",
+    val discharge: String = "",
+    val note: String = ""
 )
 
 @Entity
@@ -206,6 +222,7 @@ data class UserProfileEntity(
     val testosteroneNgDl: Double? = null,
     val bodyFatPercent: Double? = null,
     @ColumnInfo(defaultValue = "0") val menstrualCycleActive: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val cycleTrackingEnabled: Boolean = false,
     @ColumnInfo(defaultValue = "1")
     val onboardingComplete: Boolean = false
 )

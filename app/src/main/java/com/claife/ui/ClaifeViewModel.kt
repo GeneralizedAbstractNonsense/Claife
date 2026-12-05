@@ -51,6 +51,7 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
     val medicationIntakes = selectedDate.flatMapLatest(dao::observeMedicationIntakes)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val bloodTests = dao.observeBloodTests().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val cycleEntries = dao.observeCycleEntries().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val recipes = dao.observeRecipes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val shoppingItems = dao.observeShoppingItems().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val latestNote = dao.observeLatestNote().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -139,7 +140,16 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
             .onSuccess { selectedDateState.value = it.toString() }
     }
 
-    fun logFood(food: FoodEntity, grams: Double, meal: String, date: String = selectedDate.value) {
+    fun observeLogsBetween(fromDate: String, toDate: String) = dao.observeDailyLogsBetween(fromDate, toDate)
+
+    fun logFood(
+        food: FoodEntity,
+        grams: Double,
+        meal: String,
+        date: String = selectedDate.value,
+        mealStartTime: String? = null,
+        mealEndTime: String? = null
+    ) {
         if (grams <= 0) return
         val factor = grams / 100.0
         viewModelScope.launch {
@@ -148,7 +158,8 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                     date = date, meal = meal, foodId = food.id, foodName = food.name,
                     quantityGrams = grams, calories = food.caloriesPer100g * factor,
                     proteinGrams = food.proteinPer100g * factor, carbsGrams = food.carbsPer100g * factor,
-                    fatGrams = food.fatPer100g * factor, fiberGrams = food.fiberPer100g * factor
+                    fatGrams = food.fatPer100g * factor, fiberGrams = food.fiberPer100g * factor,
+                    mealStartTime = mealStartTime, mealEndTime = mealEndTime
                 )
             )
         }
@@ -208,6 +219,7 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
             testosteroneNgDl = clinicalJson.optNullableDouble("testosteroneNgDl", current.testosteroneNgDl),
             bodyFatPercent = clinicalJson.optNullableDouble("bodyFatPercent", current.bodyFatPercent),
             menstrualCycleActive = clinicalJson.optBoolean("menstrualCycleActive", current.menstrualCycleActive),
+            cycleTrackingEnabled = clinicalJson.optBoolean("cycleTrackingEnabled", profileJson.optBoolean("cycleTrackingEnabled", current.cycleTrackingEnabled)),
             onboardingComplete = true
         )
         dao.saveProfile(updated)
@@ -254,7 +266,9 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                     proteinGrams = item.optDouble("proteinGrams", item.optDouble("protein", 0.0)),
                     carbsGrams = item.optDouble("carbsGrams", item.optDouble("carbs", 0.0)),
                     fatGrams = item.optDouble("fatGrams", item.optDouble("fat", 0.0)),
-                    fiberGrams = item.optDouble("fiberGrams", item.optDouble("fiber", 0.0))
+                    fiberGrams = item.optDouble("fiberGrams", item.optDouble("fiber", 0.0)),
+                    mealStartTime = item.optString("mealStartTime").takeIf { it.isNotBlank() },
+                    mealEndTime = item.optString("mealEndTime").takeIf { it.isNotBlank() }
                 )
             )
             imported++
@@ -349,6 +363,26 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                     referenceMax = item.optDouble("referenceMax", 0.0),
                     date = item.optString("date", storedDateTime.takeIf { it.isNotBlank() }?.take(10) ?: today),
                     timeEpochMillis = timeMillis
+                )
+            )
+            imported++
+        }
+
+        val cycleArray = root.optJSONArray("cycleEntries") ?: JSONArray()
+        for (index in 0 until cycleArray.length()) {
+            val item = cycleArray.optJSONObject(index) ?: continue
+            val date = item.optString("date").takeIf { it.isNotBlank() } ?: continue
+            dao.saveCycleEntry(
+                CycleEntryEntity(
+                    date = date,
+                    flowLevel = item.optString("flowLevel", "none"),
+                    periodStarted = item.optBoolean("periodStarted"),
+                    periodEnded = item.optBoolean("periodEnded"),
+                    painLevel = item.optInt("painLevel").coerceIn(0, 10),
+                    symptoms = item.optString("symptoms"),
+                    mood = item.optString("mood"),
+                    discharge = item.optString("discharge"),
+                    note = item.optString("note")
                 )
             )
             imported++
@@ -476,7 +510,14 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
     fun observeRecipeIngredients(recipeId: Long) = dao.observeRecipeIngredients(recipeId)
-    fun logRecipe(recipe: RecipeEntity, grams: Double, meal: String, date: String = selectedDate.value) {
+    fun logRecipe(
+        recipe: RecipeEntity,
+        grams: Double,
+        meal: String,
+        date: String = selectedDate.value,
+        mealStartTime: String? = null,
+        mealEndTime: String? = null
+    ) {
         if (grams <= 0) return
         val factor = if (recipe.totalWeightGrams > 0) grams / recipe.totalWeightGrams else grams / 100.0
         viewModelScope.launch {
@@ -485,10 +526,128 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                     date = date, meal = meal, foodName = recipe.name, quantityGrams = grams,
                     calories = recipe.caloriesPerServing * factor, proteinGrams = recipe.proteinPerServing * factor,
                     carbsGrams = recipe.carbsPerServing * factor, fatGrams = recipe.fatPerServing * factor,
-                    fiberGrams = recipe.fiberPerServing * factor
+                    fiberGrams = recipe.fiberPerServing * factor,
+                    mealStartTime = mealStartTime, mealEndTime = mealEndTime
                 )
             )
         }
+    }
+
+    fun saveCycleEntry(entry: CycleEntryEntity) = viewModelScope.launch { dao.saveCycleEntry(entry) }
+
+    suspend fun legacyBackupJson(): String? {
+        val user = dao.observeProfileOnce() ?: return null
+        val entries = dao.allDailyLogs()
+        val walks = dao.allWalkingSessions()
+        val weights = dao.allWeights()
+        val intakes = dao.allMedicationIntakes()
+        val tests = dao.allBloodTests()
+        val medicationPlans = dao.medicationsForExport()
+        val foods = dao.foodsForExport()
+        val recipes = dao.recipesForExport()
+        val shopping = dao.shoppingItemsForExport()
+        val cycleEntries = dao.allCycleEntries()
+        val note = dao.latestNoteForExport()
+        val hasLegacyData = user.onboardingComplete || entries.isNotEmpty() || walks.isNotEmpty() ||
+            weights.isNotEmpty() || intakes.isNotEmpty() || tests.isNotEmpty() || medicationPlans.isNotEmpty() ||
+            foods.isNotEmpty() || recipes.isNotEmpty() || shopping.isNotEmpty() || cycleEntries.isNotEmpty() || note != null
+        if (!hasLegacyData) return null
+
+        return JSONObject().apply {
+            put("version", 3)
+            put("profile", JSONObject()
+                .put("name", user.displayName).put("age", user.age).put("sex", user.sex)
+                .put("heightCm", user.heightCm).put("weightKg", user.weightKg)
+                .put("targetWeightKg", user.targetWeightKg).put("calorieLimit", user.calorieLimit)
+                .put("sustainablePlan", user.sustainablePlan).put("activityLevel", user.activityLevel)
+                .put("cycleTrackingEnabled", user.cycleTrackingEnabled))
+            put("clinicalProfile", JSONObject()
+                .put("biologicalSelection", user.biologicalSelection).put("isTrans", user.isTrans)
+                .put("isOnHormones", user.isOnHormones).put("hormoneType", user.hormoneType)
+                .put("hormoneRegimenList", user.hormoneRegimenList).put("hormoneDosage", user.hormoneDosage)
+                .put("hormoneStartDate", user.hormoneStartDate).put("monthsAtTargetHormone", user.monthsAtTargetHormone)
+                .put("hormoneLevelsAtTarget", user.hormoneLevelsAtTarget)
+                .put("intersexProfileType", user.intersexProfileType).put("intersexCondition", user.intersexCondition)
+                .put("customIntersexCondition", user.customIntersexCondition).put("chromosomes", user.chromosomes)
+                .put("estradiolPgMl", user.estradiolPgMl).put("testosteroneNgDl", user.testosteroneNgDl)
+                .put("bodyFatPercent", user.bodyFatPercent).put("menstrualCycleActive", user.menstrualCycleActive)
+                .put("cycleTrackingEnabled", user.cycleTrackingEnabled))
+            put("foods", JSONArray().apply {
+                foods.forEach { food ->
+                    put(JSONObject().put("id", food.id).put("name", food.name).put("barcode", food.barcode)
+                        .put("caloriesPer100g", food.caloriesPer100g).put("proteinPer100g", food.proteinPer100g)
+                        .put("carbsPer100g", food.carbsPer100g).put("fatPer100g", food.fatPer100g)
+                        .put("fiberPer100g", food.fiberPer100g).put("densityGramsPerMl", food.densityGramsPerMl))
+                }
+            })
+            put("foodDiary", JSONArray().apply {
+                entries.forEach { row ->
+                    put(JSONObject().put("date", row.date).put("timeEpochMillis", row.timeEpochMillis)
+                        .put("meal", row.meal).put("foodId", row.foodId).put("food", row.foodName)
+                        .put("quantityGrams", row.quantityGrams).put("calories", row.calories)
+                        .put("proteinGrams", row.proteinGrams).put("carbsGrams", row.carbsGrams)
+                        .put("fatGrams", row.fatGrams).put("fiberGrams", row.fiberGrams)
+                        .put("mealStartTime", row.mealStartTime).put("mealEndTime", row.mealEndTime))
+                }
+            })
+            put("walking", JSONArray().apply {
+                walks.forEach { row ->
+                    put(JSONObject().put("date", row.date).put("distanceKm", row.distanceKm)
+                        .put("durationMinutes", row.durationMinutes).put("elevationGainMeters", row.elevationGainMeters)
+                        .put("steps", row.steps).put("caloriesBurned", row.caloriesBurned))
+                }
+            })
+            put("weight", JSONArray().apply {
+                weights.forEach { row -> put(JSONObject().put("date", row.date).put("weightKg", row.weightKg).put("note", row.note)) }
+            })
+            put("medicationPlans", JSONArray().apply {
+                medicationPlans.forEach { row ->
+                    put(JSONObject().put("id", row.id).put("name", row.name).put("dosage", row.dosage)
+                        .put("frequency", row.frequency).put("scheduledTimes", row.scheduledTimes))
+                }
+            })
+            put("medicationIntakes", JSONArray().apply {
+                intakes.forEach { row ->
+                    put(JSONObject().put("date", row.date).put("medication", row.medicationName)
+                        .put("id", row.medicationId).put("taken", row.taken))
+                }
+            })
+            put("bloodTests", JSONArray().apply {
+                tests.forEach { row ->
+                    put(JSONObject().put("date", row.date).put("test", row.testName).put("value", row.value)
+                        .put("unit", row.unit).put("referenceMin", row.referenceMin).put("referenceMax", row.referenceMax)
+                        .put("timeEpochMillis", row.timeEpochMillis).put("note", row.note))
+                }
+            })
+            put("recipes", JSONArray().apply {
+                recipes.forEach { recipe ->
+                    put(JSONObject().put("id", recipe.id).put("name", recipe.name)
+                        .put("caloriesPerServing", recipe.caloriesPerServing)
+                        .put("proteinPerServing", recipe.proteinPerServing).put("carbsPerServing", recipe.carbsPerServing)
+                        .put("fatPerServing", recipe.fatPerServing).put("fiberPerServing", recipe.fiberPerServing)
+                        .put("totalWeightGrams", recipe.totalWeightGrams)
+                        .put("ingredients", JSONArray().apply {
+                            dao.recipeIngredientsForExport(recipe.id).forEach { ingredient ->
+                                put(JSONObject().put("foodId", ingredient.foodId).put("quantityGrams", ingredient.quantityGrams))
+                            }
+                        }))
+                }
+            })
+            put("cycleEntries", JSONArray().apply {
+                cycleEntries.forEach { row ->
+                    put(JSONObject().put("date", row.date).put("flowLevel", row.flowLevel)
+                        .put("periodStarted", row.periodStarted).put("periodEnded", row.periodEnded)
+                        .put("painLevel", row.painLevel).put("symptoms", row.symptoms)
+                        .put("mood", row.mood).put("discharge", row.discharge).put("note", row.note))
+                }
+            })
+            put("shopping", JSONArray().apply {
+                shopping.forEach { item ->
+                    put(JSONObject().put("name", item.name).put("isChecked", item.isChecked).put("isRecurring", item.isRecurring))
+                }
+            })
+            put("note", note?.text.orEmpty())
+        }.toString()
     }
 
     fun exportJson(days: Long = 7) = export(days, pdf = false)
@@ -505,6 +664,7 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
         val weights = dao.weightsForExport(fromDate, toDate)
         val intakes = dao.intakesForExport(fromDate, toDate)
         val tests = dao.bloodTestsForExport(fromDate, toDate)
+        val cycleEntries = dao.allCycleEntries().filter { it.date in fromDate..toDate }
         val medicationPlans = dao.medicationsForExport()
         val savedFoods = dao.foodsForExport()
         val savedRecipes = dao.recipesForExport()
@@ -516,7 +676,8 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
             put("profile", JSONObject().put("name", user.displayName).put("age", user.age).put("sex", user.sex)
                 .put("heightCm", user.heightCm).put("weightKg", user.weightKg)
                 .put("targetWeightKg", user.targetWeightKg).put("calorieLimit", user.calorieLimit)
-                .put("sustainablePlan", user.sustainablePlan).put("activityLevel", user.activityLevel))
+                .put("sustainablePlan", user.sustainablePlan).put("activityLevel", user.activityLevel)
+                .put("cycleTrackingEnabled", user.cycleTrackingEnabled))
             put("energyEstimate", JSONObject().put("bmrKcal", energySummary.value.bmr)
                 .put("tdeeKcal", energySummary.value.tdee).put("activity", energySummary.value.activityLabel))
             put("clinicalProfile", JSONObject()
@@ -537,6 +698,7 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                 .put("chromosomes", user.chromosomes)
                 .put("bodyFatPercent", user.bodyFatPercent)
                 .put("menstrualCycleActive", user.menstrualCycleActive)
+                .put("cycleTrackingEnabled", user.cycleTrackingEnabled)
                 .put("bmrKcal", clinical.bmrKcal)
                 .put("bmrFormula", clinical.formula)
                 .put("referenceProfile", clinical.referenceProfile)
@@ -578,7 +740,8 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                     put(JSONObject().put("date", row.date).put("timeEpochMillis", row.timeEpochMillis).put("meal", row.meal).put("food", row.foodName)
                         .put("quantityGrams", row.quantityGrams).put("calories", row.calories)
                         .put("proteinGrams", row.proteinGrams).put("carbsGrams", row.carbsGrams)
-                        .put("fatGrams", row.fatGrams).put("fiberGrams", row.fiberGrams))
+                        .put("fatGrams", row.fatGrams).put("fiberGrams", row.fiberGrams)
+                        .put("mealStartTime", row.mealStartTime).put("mealEndTime", row.mealEndTime))
                 }
             })
             put("walking", JSONArray().apply {
@@ -609,6 +772,14 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                         .put("timeEpochMillis", row.timeEpochMillis).put("note", row.note))
                 }
             })
+            put("cycleEntries", JSONArray().apply {
+                cycleEntries.forEach { row ->
+                    put(JSONObject().put("date", row.date).put("flowLevel", row.flowLevel)
+                        .put("periodStarted", row.periodStarted).put("periodEnded", row.periodEnded)
+                        .put("painLevel", row.painLevel).put("symptoms", row.symptoms)
+                        .put("mood", row.mood).put("discharge", row.discharge).put("note", row.note))
+                }
+            })
         }
         val context = getApplication<Application>()
         val exports = File(context.cacheDir, "exports").apply { mkdirs() }
@@ -637,7 +808,7 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                             .toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
                     }
                     "${test.date}${time?.let { " · $it" }.orEmpty()} · ${test.testName}: ${test.value} ${test.unit} (lab range ${test.referenceMin}–${test.referenceMax})"
-                })
+                } + cycleEntries.map { "${it.date} · Cycle log: ${it.flowLevel}, pain ${it.painLevel}/10" })
         } else {
             file.writeText(json.toString(2))
         }
