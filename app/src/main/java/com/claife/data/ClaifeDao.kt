@@ -20,6 +20,9 @@ interface ClaifeDao {
     @Query("SELECT * FROM FoodEntity WHERE id = :id LIMIT 1")
     suspend fun getFood(id: Long): FoodEntity?
 
+    @Query("SELECT * FROM FoodEntity ORDER BY name")
+    suspend fun foodsForExport(): List<FoodEntity>
+
     @Query("SELECT * FROM FoodEntity WHERE barcode = :barcode LIMIT 1")
     suspend fun findFoodByBarcode(barcode: String): FoodEntity?
 
@@ -34,6 +37,9 @@ interface ClaifeDao {
 
     @Query("SELECT * FROM WalkingSessionEntity WHERE date >= :fromDate ORDER BY date DESC")
     fun observeWalkingSince(fromDate: String): Flow<List<WalkingSessionEntity>>
+
+    @Query("SELECT * FROM WalkingSessionEntity WHERE date = :date ORDER BY id")
+    fun observeWalkingForDate(date: String): Flow<List<WalkingSessionEntity>>
 
     @Insert
     suspend fun addWalkingSession(session: WalkingSessionEntity)
@@ -56,7 +62,7 @@ interface ClaifeDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveMedicationIntake(intake: MedicationIntakeEntity)
 
-    @Query("SELECT * FROM BloodTestEntity ORDER BY date DESC")
+    @Query("SELECT * FROM BloodTestEntity ORDER BY date DESC, timeEpochMillis DESC")
     fun observeBloodTests(): Flow<List<BloodTestEntity>>
 
     @Insert
@@ -64,6 +70,15 @@ interface ClaifeDao {
 
     @Query("SELECT * FROM RecipeEntity ORDER BY name")
     fun observeRecipes(): Flow<List<RecipeEntity>>
+
+    @Query("SELECT * FROM RecipeEntity ORDER BY name")
+    suspend fun recipesForExport(): List<RecipeEntity>
+
+    @Query("SELECT RecipeIngredientEntity.*, FoodEntity.name AS foodName FROM RecipeIngredientEntity INNER JOIN FoodEntity ON RecipeIngredientEntity.foodId = FoodEntity.id WHERE recipeId = :recipeId ORDER BY RecipeIngredientEntity.id")
+    fun observeRecipeIngredients(recipeId: Long): Flow<List<RecipeIngredientDetails>>
+
+    @Query("SELECT * FROM RecipeIngredientEntity WHERE recipeId = :recipeId ORDER BY id")
+    suspend fun recipeIngredientsForExport(recipeId: Long): List<RecipeIngredientEntity>
 
     @Insert
     suspend fun addRecipe(recipe: RecipeEntity): Long
@@ -85,6 +100,9 @@ interface ClaifeDao {
 
     @Query("SELECT * FROM ShoppingItemEntity WHERE isRecurring = 1")
     suspend fun recurringShoppingItems(): List<ShoppingItemEntity>
+
+    @Query("SELECT * FROM ShoppingItemEntity ORDER BY name")
+    suspend fun shoppingItemsForExport(): List<ShoppingItemEntity>
 
     @Query("SELECT * FROM NoteEntity ORDER BY updatedAtEpochMillis DESC LIMIT 1")
     fun observeLatestNote(): Flow<NoteEntity?>
@@ -128,3 +146,11 @@ interface ClaifeDao {
     @Query("SELECT * FROM MedicationEntity ORDER BY name")
     suspend fun medicationsForExport(): List<MedicationEntity>
 }
+
+data class RecipeIngredientDetails(
+    val id: Long,
+    val recipeId: Long,
+    val foodId: Long,
+    val quantityGrams: Double,
+    val foodName: String
+)

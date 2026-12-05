@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.ColumnInfo
 
 @Entity(indices = [Index("barcode"), Index("name")])
 data class FoodEntity(
@@ -109,7 +110,8 @@ data class BloodTestEntity(
     val referenceMin: Double,
     val referenceMax: Double,
     val date: String,
-    val note: String = ""
+    val note: String = "",
+    @ColumnInfo(defaultValue = "0") val timeEpochMillis: Long = 0L
 )
 
 @Entity
@@ -120,7 +122,9 @@ data class RecipeEntity(
     val caloriesPerServing: Double = 0.0,
     val proteinPerServing: Double = 0.0,
     val carbsPerServing: Double = 0.0,
-    val fatPerServing: Double = 0.0
+    val fatPerServing: Double = 0.0,
+    @ColumnInfo(defaultValue = "0.0") val fiberPerServing: Double = 0.0,
+    @ColumnInfo(defaultValue = "0.0") val totalWeightGrams: Double = 0.0
 )
 
 @Entity(
@@ -165,7 +169,7 @@ data class NoteEntity(
 @Entity
 data class UserProfileEntity(
     @PrimaryKey val id: Int = 1,
-    val displayName: String = "",
+    @ColumnInfo(defaultValue = "''") val displayName: String = "",
     val age: Int = 30,
     val sex: String = "female",
     val heightCm: Double = 165.0,
@@ -174,21 +178,34 @@ data class UserProfileEntity(
     val activityLevel: String = "moderate",
     val calorieLimit: Int = 1800,
     val sustainablePlan: Boolean = true,
-    val biologicalSelection: String = "F",
+    @ColumnInfo(defaultValue = "'F'") val biologicalSelection: String = "F",
+    @ColumnInfo(defaultValue = "0")
     val isTrans: Boolean = false,
+    @ColumnInfo(defaultValue = "0")
     val isOnHormones: Boolean = false,
+    @ColumnInfo(defaultValue = "''")
     val hormoneRegimenList: String = "",
+    @ColumnInfo(defaultValue = "''")
     val hormoneDosage: String = "",
+    @ColumnInfo(defaultValue = "''")
     val hormoneType: String = "",
     val hormoneStartDate: String? = null,
+    @ColumnInfo(defaultValue = "0")
     val monthsAtTargetHormone: Int = 0,
+    @ColumnInfo(defaultValue = "0")
     val hormoneLevelsAtTarget: Boolean = false,
+    @ColumnInfo(defaultValue = "'condition'")
     val intersexProfileType: String = "condition",
+    @ColumnInfo(defaultValue = "''")
     val intersexCondition: String = "",
+    @ColumnInfo(defaultValue = "''")
     val customIntersexCondition: String = "",
+    @ColumnInfo(defaultValue = "'XX'")
     val chromosomes: String = "XX",
     val estradiolPgMl: Double? = null,
     val testosteroneNgDl: Double? = null,
     val bodyFatPercent: Double? = null,
-    val menstrualCycleActive: Boolean = false
+    @ColumnInfo(defaultValue = "0") val menstrualCycleActive: Boolean = false,
+    @ColumnInfo(defaultValue = "1")
+    val onboardingComplete: Boolean = false
 )

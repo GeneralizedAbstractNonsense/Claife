@@ -1,0 +1,26 @@
+.day-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.day-strip{display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;padding:2px 2px 10px;margin:0 -2px 12px;scroll-snap-type:x proximity}
+.day-strip::-webkit-scrollbar{display:none}
+.day-chip{flex:0 0 58px;height:54px;display:grid;align-content:center;justify-items:center;gap:2px;border:1px solid var(--line);border-radius:18px;background:var(--low);color:var(--muted);scroll-snap-align:center}
+.day-chip small{font-size:10px}.day-chip b{font-size:15px}.day-chip.selected{background:#241932;border-color:var(--rose);color:var(--rose)}
+.day-heading #today-label{margin-bottom:3px}
+.library-details summary{cursor:pointer;color:var(--rose);font-weight:650;margin-bottom:12px}
+.library-details[open] #food-list{margin-top:14px}
+.picker-dialog{max-height:88dvh}
+.picker-actions,.dialog-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.picker-list{max-height:30dvh;overflow:auto}
+.ingredient-grams{width:88px;margin:0;font-size:11px}
+.ingredient-grams input{padding:9px}
+.clinical-editor{display:grid;gap:10px;margin-top:12px}
+.clinical-subsection{display:grid;gap:8px;padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--mid)}
+.clinical-subsection h3{margin:0;font-size:15px}
+.segmented{display:flex;gap:5px;padding:4px;border:1px solid var(--line);border-radius:18px;background:var(--mid)}
+.segmented button{flex:1;min-width:0;padding:10px;border:0;border-radius:14px;background:transparent;color:var(--muted)}
+.segmented button.selected{background:var(--high);color:var(--rose);font-weight:700}
+.check-row{display:flex;align-items:center;gap:9px}
+.check-row input{width:20px;height:20px;accent-color:var(--rose)}
+.normal-value{color:var(--teal);font-size:12px;white-space:nowrap}
+.abnormal-value{color:#fb7185;font-size:12px;white-space:nowrap}
+#barcode-video{width:100%;max-height:55dvh;object-fit:cover;border-radius:18px;background:#111}
+.day-strip,.clinical-editor,.entry-body{min-width:0}
+@media(max-width:420px){.picker-actions>.button{flex:1}.day-chip{flex-basis:54px}.normal-value,.abnormal-value{white-space:normal}}

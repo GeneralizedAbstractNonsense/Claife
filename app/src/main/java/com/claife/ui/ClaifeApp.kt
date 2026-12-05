@@ -1,6 +1,8 @@
 package com.claife.ui
 
 import android.Manifest
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,7 +12,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -39,6 +43,9 @@ import com.claife.domain.HealthCalculations
 import com.claife.domain.ClinicalMetabolismCalculator
 import com.claife.ui.theme.*
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
@@ -46,62 +53,327 @@ private enum class MainTab(val label: String) {
     HOME("Home"), NUTRIENTS("Nutrition"), PROFILE("Profile")
 }
 
+@Composable
+private fun BloodTestEntryDialog(
+    onSave: (String, Double, String, Double, Double, LocalDateTime) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var name by rememberSaveable { mutableStateOf("") }
+    var value by rememberSaveable { mutableStateOf("") }
+    var unit by rememberSaveable { mutableStateOf("") }
+    var minimum by rememberSaveable { mutableStateOf("") }
+    var maximum by rememberSaveable { mutableStateOf("") }
+    var dateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var timeText by rememberSaveable { mutableStateOf(LocalTime.now().withSecond(0).withNano(0).toString()) }
+    val date = LocalDate.parse(dateText)
+    val time = LocalTime.parse(timeText)
+    val parsedValue = value.toDoubleOrNull()
+    val parsedMinimum = minimum.toDoubleOrNull()
+    val parsedMaximum = maximum.toDoubleOrNull()
+    val valid = name.isNotBlank() && parsedValue != null && parsedMinimum != null &&
+        parsedMaximum != null && parsedMinimum <= parsedMaximum
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add blood test result") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Test name") }, shape = RoundedCornerShape(16.dp))
+                OutlinedTextField(
+                    value, { value = it }, Modifier.fillMaxWidth(), label = { Text("Value") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = RoundedCornerShape(16.dp)
+                )
+                OutlinedTextField(unit, { unit = it }, Modifier.fillMaxWidth(), label = { Text("Unit") }, shape = RoundedCornerShape(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        minimum, { minimum = it }, Modifier.weight(1f), label = { Text("Lab min") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = RoundedCornerShape(16.dp)
+                    )
+                    OutlinedTextField(
+                        maximum, { maximum = it }, Modifier.weight(1f), label = { Text("Lab max") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = RoundedCornerShape(16.dp)
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            DatePickerDialog(
+                                context,
+                                { _, year, month, day -> dateText = LocalDate.of(year, month + 1, day).toString() },
+                                date.year,
+                                date.monthValue - 1,
+                                date.dayOfMonth
+                            ).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(date.toString()) }
+                    OutlinedButton(
+                        onClick = {
+                            TimePickerDialog(
+                                context,
+                                { _, hour, minute -> timeText = LocalTime.of(hour, minute).toString() },
+                                time.hour,
+                                time.minute,
+                                android.text.format.DateFormat.is24HourFormat(context)
+                            ).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(time.format(DateTimeFormatter.ofPattern("HH:mm"))) }
+                }
+                Text(
+                    "Use the reference interval printed by the laboratory.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valid,
+                onClick = {
+                    onSave(
+                        name.trim(),
+                        parsedValue!!,
+                        unit.trim(),
+                        parsedMinimum!!,
+                        parsedMaximum!!,
+                        LocalDateTime.of(date, time)
+                    )
+                }
+            ) { Text("Save result") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClaifeApp(model: ClaifeViewModel) {
     var selectedTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
+    val profile by model.profile.collectAsStateWithLifecycle()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-            ModalDrawerSheet(
-                drawerContainerColor = SurfaceLow,
-                drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
-            ) {
-                DrawerTools(model)
+    val context = LocalContext.current
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val content = context.contentResolver.openInputStream(uri)
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                        ?: throw java.io.IOException("The selected file could not be opened.")
+                    val imported = model.importBackupJson(content)
+                    Toast.makeText(context, "Imported $imported records and profile data.", Toast.LENGTH_LONG).show()
+                } catch (error: org.json.JSONException) {
+                    Toast.makeText(context, "That file is not a valid Claife JSON backup.", Toast.LENGTH_LONG).show()
+                } catch (error: java.io.IOException) {
+                    Toast.makeText(context, error.localizedMessage ?: "Could not read the backup file.", Toast.LENGTH_LONG).show()
+                }
             }
         }
-    ) {
-        Scaffold(
-            containerColor = OledBlack,
-            topBar = {
-                TopAppBar(
-                    title = { Text("Claife", fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(Icons.Default.Menu, contentDescription = "Open menu")
+    }
+    if (profile == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = RosePrimary)
+        }
+    } else if (profile?.onboardingComplete != true) {
+        OnboardingWizard(
+            profile = profile ?: UserProfileEntity(),
+            onSave = model::saveProfile,
+            onImport = { importLauncher.launch(arrayOf("application/json")) },
+            onFinish = { model.saveProfile(it.copy(onboardingComplete = true)) }
+        )
+    } else {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                ModalDrawerSheet(
+                    drawerContainerColor = SurfaceLow,
+                    drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
+                ) {
+                    DrawerTools(model)
+                }
+            }
+        ) {
+            Scaffold(
+                containerColor = OledBlack,
+                topBar = {
+                    TopAppBar(
+                        title = { Text("Claife", fontWeight = FontWeight.Bold) },
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(Icons.Default.Menu, contentDescription = "Open menu")
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = OledBlack)
+                    )
+                },
+                bottomBar = {
+                    NavigationBar(containerColor = SurfaceHigh) {
+                        MainTab.entries.forEach { tab ->
+                            NavigationBarItem(
+                                selected = selectedTab == tab,
+                                onClick = { selectedTab = tab },
+                                icon = {
+                                    Icon(
+                                        when (tab) {
+                                            MainTab.HOME -> Icons.Default.Home
+                                            MainTab.NUTRIENTS -> Icons.Default.Restaurant
+                                            MainTab.PROFILE -> Icons.Default.FavoriteBorder
+                                        },
+                                        contentDescription = null
+                                    )
+                                },
+                                label = { Text(tab.label) }
+                            )
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = OledBlack)
-                )
-            },
-            bottomBar = {
-                NavigationBar(containerColor = SurfaceHigh) {
-                    MainTab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
-                            icon = {
-                                Icon(
-                                    when (tab) {
-                                        MainTab.HOME -> Icons.Default.Home
-                                        MainTab.NUTRIENTS -> Icons.Default.Restaurant
-                                        MainTab.PROFILE -> Icons.Default.FavoriteBorder
-                                    },
-                                    contentDescription = null
-                                )
-                            },
-                            label = { Text(tab.label) }
+                    }
+                }
+            ) { padding ->
+                when (selectedTab) {
+                    MainTab.HOME -> HomeScreen(model, Modifier.padding(padding))
+                    MainTab.NUTRIENTS -> NutrientsScreen(model, Modifier.padding(padding))
+                    MainTab.PROFILE -> ProfileScreen(model, Modifier.padding(padding))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingWizard(
+    profile: UserProfileEntity,
+    onSave: (UserProfileEntity) -> Unit,
+    onImport: () -> Unit,
+    onFinish: (UserProfileEntity) -> Unit
+) {
+    var draft by remember(profile.id) { mutableStateOf(profile) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    var age by rememberSaveable { mutableStateOf(draft.age.toString()) }
+    var height by rememberSaveable { mutableStateOf(draft.heightCm.toString()) }
+    var weight by rememberSaveable { mutableStateOf(draft.weightKg.toString()) }
+    var target by rememberSaveable { mutableStateOf(draft.targetWeightKg.toString()) }
+    var calorieLimit by rememberSaveable { mutableStateOf(draft.calorieLimit.toString()) }
+    val steps = listOf("About you", "Your goals", "Health profile")
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Text("Welcome to Claife", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text("Step ${step + 1} of ${steps.size} · ${steps[step]}", color = RosePrimary)
+        }
+        when (step) {
+            0 -> item {
+                SurfaceCard(color = SurfaceMid) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("A few details help personalise your daily estimates.", style = MaterialTheme.typography.bodyMedium)
+                        OutlinedTextField(
+                            draft.displayName,
+                            { draft = draft.copy(displayName = it) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Name (optional)") },
+                            shape = RoundedCornerShape(18.dp)
+                        )
+                        OutlinedTextField(
+                            age,
+                            { age = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Age") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(18.dp)
+                        )
+                        OutlinedTextField(
+                            height,
+                            { height = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Height (cm)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = RoundedCornerShape(18.dp)
+                        )
+                        OutlinedTextField(
+                            weight,
+                            { weight = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Current weight (kg)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = RoundedCornerShape(18.dp)
+                        )
+                        OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
+                            Text("Import an existing Claife JSON backup")
+                        }
+                    }
+                }
+            }
+            1 -> item {
+                SurfaceCard(color = SurfaceMid) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Set a goal now or adjust it later in Profile.")
+                        OutlinedTextField(
+                            target,
+                            { target = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Target weight (kg)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = RoundedCornerShape(18.dp)
+                        )
+                        OutlinedTextField(
+                            calorieLimit,
+                            { calorieLimit = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Manual calorie limit") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(18.dp)
+                        )
+                        SwitchSetting(
+                            title = "Use sustainable calorie plan",
+                            checked = draft.sustainablePlan,
+                            onCheckedChange = { draft = draft.copy(sustainablePlan = it) }
                         )
                     }
                 }
             }
-        ) { padding ->
-            when (selectedTab) {
-                MainTab.HOME -> HomeScreen(model, Modifier.padding(padding))
-                MainTab.NUTRIENTS -> NutrientsScreen(model, Modifier.padding(padding))
-                MainTab.PROFILE -> ProfileScreen(model, Modifier.padding(padding))
+            else -> item {
+                BiologicalHormoneProfileCard(draft) {
+                    draft = it
+                    onSave(it)
+                }
+                Text(
+                    "These optional settings support estimates only. You can leave them unchanged and update them later.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                if (step > 0) TextButton(onClick = { step-- }) { Text("Back") } else Spacer(Modifier.width(1.dp))
+                Button(
+                    onClick = {
+                        val next = when (step) {
+                            0 -> draft.copy(
+                                age = age.toIntOrNull()?.coerceIn(13, 120) ?: draft.age,
+                                heightCm = height.toDoubleOrNull()?.takeIf { it > 0 } ?: draft.heightCm,
+                                weightKg = weight.toDoubleOrNull()?.takeIf { it > 0 } ?: draft.weightKg
+                            )
+                            1 -> draft.copy(
+                                targetWeightKg = target.toDoubleOrNull()?.takeIf { it > 0 } ?: draft.targetWeightKg,
+                                calorieLimit = calorieLimit.toIntOrNull()?.coerceAtLeast(800) ?: draft.calorieLimit
+                            )
+                            else -> draft
+                        }
+                        draft = next
+                        onSave(next)
+                        if (step < steps.lastIndex) step++ else onFinish(next)
+                    }
+                ) { Text(if (step == steps.lastIndex) "Finish setup" else "Continue") }
+            }
+        }
+        if (step == 2) item {
+            TextButton(onClick = { onFinish(draft) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Skip optional health details")
             }
         }
     }
@@ -167,13 +439,16 @@ private fun DrawerTools(model: ClaifeViewModel) {
 @Composable
 private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
     val logs by model.logs.collectAsStateWithLifecycle()
+    val selectedDate by model.selectedDate.collectAsStateWithLifecycle()
     val foods by model.foods.collectAsStateWithLifecycle()
-    val walks by model.walks.collectAsStateWithLifecycle()
+    val selectedDateWalks by model.selectedDateWalks.collectAsStateWithLifecycle()
     val medications by model.medications.collectAsStateWithLifecycle()
     val intakes by model.medicationIntakes.collectAsStateWithLifecycle()
     val profile by model.profile.collectAsStateWithLifecycle()
     val energy by model.energySummary.collectAsStateWithLifecycle()
     var foodQuery by rememberSaveable { mutableStateOf("") }
+    var foodPickerOpen by rememberSaveable { mutableStateOf(false) }
+    var foodCreateDialog by rememberSaveable { mutableStateOf(false) }
     var mealDialog by remember { mutableStateOf<FoodEntity?>(null) }
     var walkDialog by remember { mutableStateOf(false) }
     var scannerOpen by remember { mutableStateOf(false) }
@@ -189,11 +464,19 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
     val matchingFoods = remember(foods, foodQuery) {
         foods.filter { it.name.contains(foodQuery.trim(), ignoreCase = true) }
     }
+    val chosenDate = remember(selectedDate) { LocalDate.parse(selectedDate) }
+    val selectedIndex = (Int.MAX_VALUE / 2L + ChronoUnit.DAYS.between(LocalDate.now(), chosenDate))
+        .coerceIn(2L, Int.MAX_VALUE.toLong() - 3L).toInt()
+    val dayStripState = rememberLazyListState(initialFirstVisibleItemIndex = Int.MAX_VALUE / 2 - 2)
     val displayName = profile?.displayName?.takeIf { it.isNotBlank() } ?: "there"
     val intakeCalories = logs.sumOf { it.calories }
-    val burned = walks.filter { it.date == model.today }.sumOf { it.caloriesBurned }
+    val burned = selectedDateWalks.sumOf { it.caloriesBurned }
     val goal = HealthCalculations.calorieGoal(profile ?: UserProfileEntity(), energy)
     val remaining = (goal - intakeCalories + burned).toInt()
+
+    LaunchedEffect(selectedIndex) {
+        dayStripState.animateScrollToItem((selectedIndex - 2).coerceAtLeast(0))
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -201,12 +484,53 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMMM d", java.util.Locale.ENGLISH)), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        chosenDate.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", java.util.Locale.ENGLISH)),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        if (chosenDate.isAfter(LocalDate.now())) "Planning ahead" else if (chosenDate.isBefore(LocalDate.now())) "Past day" else "Today",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = RosePrimary
+                    )
+                }
+                if (chosenDate != LocalDate.now()) {
+                    TextButton(onClick = { model.selectDate(LocalDate.now().toString()) }) { Text("Today") }
+                }
+            }
+            LazyRow(
+                state = dayStripState,
+                modifier = Modifier.fillMaxWidth().height(62.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items(count = Int.MAX_VALUE, key = { it }) { index ->
+                    val date = LocalDate.now().plusDays(index.toLong() - Int.MAX_VALUE / 2L)
+                    val selected = date.toString() == selectedDate
+                    TextButton(
+                        onClick = { model.selectDate(date.toString()) },
+                        modifier = Modifier.widthIn(min = 60.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.textButtonColors(
+                            containerColor = if (selected) RosePrimary.copy(alpha = 0.18f) else Color.Transparent,
+                            contentColor = if (selected) RosePrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(date.format(DateTimeFormatter.ofPattern("EEE", java.util.Locale.ENGLISH)))
+                            Text(date.dayOfMonth.toString(), fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
             Text("Your day, $displayName", style = MaterialTheme.typography.titleMedium, color = RosePrimary)
             SurfaceCard(color = SurfaceMid) {
                 Column(Modifier.padding(20.dp)) {
-                    Text("Today's balance", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Daily balance", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(14.dp))
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text("$remaining", style = MaterialTheme.typography.displaySmall, color = RosePrimary, fontWeight = FontWeight.Bold)
@@ -230,13 +554,17 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("Food diary", Icons.Default.Restaurant, RosePrimary, Modifier.weight(1f))
+                TextButton(onClick = { foodPickerOpen = true }) {
+                    Icon(Icons.Default.Add, contentDescription = null, tint = RosePrimary)
+                    Text("Food", color = RosePrimary)
+                }
                 TextButton(onClick = { walkDialog = true }) {
                     Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null, tint = ActivityTeal)
                     Text("Walk", color = ActivityTeal)
                 }
             }
             if (logs.isEmpty()) {
-                Text("Search your food library below, or create a food in Nutrition.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
+                Text("Add a food to start this day’s diary.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
             }
             logs.groupBy { it.meal }.forEach { (meal, mealLogs) ->
                 Text(meal, color = RosePrimary, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp, top = 6.dp))
@@ -247,47 +575,7 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
                                 Text(log.foodName, fontWeight = FontWeight.Medium)
                                 Text("${log.quantityGrams.toInt()} g · ${log.calories.toInt()} kcal", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            TextButton(onClick = { model.deleteLog(log.id) }) { Text("Rimuovi", color = ClinicalError) }
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            SectionTitle("Add a saved food", Icons.Default.Add, RosePrimary)
-            OutlinedTextField(
-                value = foodQuery,
-                onValueChange = { foodQuery = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Search foods") },
-                singleLine = true,
-                shape = RoundedCornerShape(18.dp)
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = {
-                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                        scannerOpen = true
-                    } else {
-                        cameraPermission.launch(Manifest.permission.CAMERA)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Scan package barcode") }
-            if (foods.isEmpty()) {
-                Text("Create your first food in Nutrition.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
-            } else {
-                matchingFoods.take(12).forEach { food ->
-                    SurfaceCard {
-                        Row(
-                            Modifier.fillMaxWidth().clickable { mealDialog = food }.padding(horizontal = 16.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(food.name)
-                                Text("${food.caloriesPer100g.toInt()} kcal / 100 g", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Icon(Icons.Default.Add, contentDescription = "Registra", tint = RosePrimary)
+                            TextButton(onClick = { model.deleteLog(log.id) }) { Text("Remove", color = ClinicalError) }
                         }
                     }
                 }
@@ -300,7 +588,7 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
                 val taken = intakes.any { it.medicationId == medication.id && it.taken }
                 SurfaceCard {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = taken, onCheckedChange = { model.toggleMedication(medication) })
+                        Checkbox(checked = taken, onCheckedChange = { model.toggleMedication(medication, selectedDate) })
                         Column {
                             Text(medication.name, color = PillPink)
                             Text("${medication.dosage} · ${medication.frequency}", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -310,6 +598,75 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
             }
         }
     }
+    if (foodPickerOpen) {
+        AlertDialog(
+            onDismissRequest = { foodPickerOpen = false },
+            title = { Text("Add food") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = foodQuery,
+                        onValueChange = { foodQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Search saved foods") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(18.dp)
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                scannerOpen = true
+                            } else {
+                                cameraPermission.launch(Manifest.permission.CAMERA)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Scan QR / barcode") }
+                    TextButton(
+                        onClick = { foodPickerOpen = false; foodCreateDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Create a food") }
+                    if (foods.isEmpty()) {
+                        Text("Your saved foods will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (matchingFoods.isEmpty()) {
+                        Text("No matching foods.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        LazyColumn(Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            items(matchingFoods.take(40), key = { it.id }) { food ->
+                                TextButton(
+                                    onClick = { foodPickerOpen = false; mealDialog = food },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(food.name, fontWeight = FontWeight.Medium)
+                                        Text("${food.caloriesPer100g.toInt()} kcal / 100 g", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { foodPickerOpen = false }) { Text("Close") } }
+        )
+    }
+    if (foodCreateDialog) EntryDialog(
+        title = "New food",
+        fields = listOf(
+            "Name" to "", "kcal per 100 g" to "", "Protein (g)" to "0",
+            "Carbohydrates (g)" to "0", "Fat (g)" to "0", "Fibre (g)" to "0", "Density (g/ml)" to "1"
+        ),
+        onSave = { values ->
+            model.addFood(
+                values[0], values[1].toDoubleOrNull() ?: 0.0, values[2].toDoubleOrNull() ?: 0.0,
+                values[3].toDoubleOrNull() ?: 0.0, values[4].toDoubleOrNull() ?: 0.0,
+                values[5].toDoubleOrNull() ?: 0.0, values[6].toDoubleOrNull() ?: 1.0
+            )
+            foodCreateDialog = false
+            foodPickerOpen = true
+        },
+        onDismiss = { foodCreateDialog = false }
+    )
     mealDialog?.let { food ->
         EntryDialog(
             title = "Log ${food.name}",
@@ -343,7 +700,7 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
             onSave = { v ->
                 val distance = v[0].toDoubleOrNull()
                 val duration = v[1].toDoubleOrNull()
-                if (distance != null && duration != null) model.addWalk(distance, duration, v[2].toDoubleOrNull() ?: 0.0, v[3].toIntOrNull() ?: 0)
+                if (distance != null && duration != null) model.addWalk(distance, duration, v[2].toDoubleOrNull() ?: 0.0, v[3].toIntOrNull() ?: 0, selectedDate)
                 walkDialog = false
             },
             onDismiss = { walkDialog = false }
@@ -357,12 +714,15 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
                     try {
                         val found = model.importBarcode(barcode)
                         if (found != null) {
+                            foodPickerOpen = false
                             mealDialog = found
                         } else {
-                            Toast.makeText(context, "Food not found. Add it manually in Nutrition.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, "Food not found. You can create it from Add food.", Toast.LENGTH_LONG).show()
                         }
                     } catch (error: java.io.IOException) {
                         Toast.makeText(context, "Online food lookup is unavailable. Try again online or add it manually.", Toast.LENGTH_LONG).show()
+                    } catch (error: org.json.JSONException) {
+                        Toast.makeText(context, "The product details could not be read. You can add the food manually.", Toast.LENGTH_LONG).show()
                     }
                 }
             },
@@ -375,6 +735,7 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun NutrientsScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
     val logs by model.logs.collectAsStateWithLifecycle()
+    val selectedDate by model.selectedDate.collectAsStateWithLifecycle()
     val foods by model.foods.collectAsStateWithLifecycle()
     val recipes by model.recipes.collectAsStateWithLifecycle()
     val profile by model.profile.collectAsStateWithLifecycle()
@@ -386,6 +747,7 @@ private fun NutrientsScreen(model: ClaifeViewModel, modifier: Modifier = Modifie
     val fatReference = (dailyGoal * 0.3 / 9.0).coerceAtLeast(1.0)
     var foodDialog by remember { mutableStateOf(false) }
     var recipeDialog by remember { mutableStateOf(false) }
+    var recipeToLog by remember { mutableStateOf<RecipeEntity?>(null) }
     var scannerOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -398,7 +760,7 @@ private fun NutrientsScreen(model: ClaifeViewModel, modifier: Modifier = Modifie
     }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-            Text("${user.displayName.ifBlank { "Your" }}'s nutrients today", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("${user.displayName.ifBlank { "Your" }}'s nutrients · $selectedDate", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             SurfaceCard(color = SurfaceMid) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     NutrientLine("Protein", logs.sumOf { it.proteinGrams }, proteinReference, ProteinBlue)
@@ -437,13 +799,22 @@ private fun NutrientsScreen(model: ClaifeViewModel, modifier: Modifier = Modifie
             Button(onClick = { recipeDialog = true }) { Icon(Icons.Default.Add, null); Text(" Create recipe") }
         }
         items(recipes, key = { "recipe-${it.id}" }) { recipe ->
+            val ingredients by model.observeRecipeIngredients(recipe.id).collectAsStateWithLifecycle(initialValue = emptyList())
+            val caloriesPer100g = if (recipe.totalWeightGrams > 0) recipe.caloriesPerServing * 100.0 / recipe.totalWeightGrams else recipe.caloriesPerServing
             SurfaceCard {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(recipe.name, fontWeight = FontWeight.SemiBold)
-                        Text("${recipe.caloriesPerServing.toInt()} kcal / serving", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${caloriesPer100g.toInt()} kcal / 100 g", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (ingredients.isNotEmpty()) {
+                            Text(
+                                ingredients.joinToString { "${it.foodName} ${it.quantityGrams.toInt()} g" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
-                    TextButton(onClick = { model.logRecipe(recipe, "Lunch") }) { Text("Add") }
+                    TextButton(onClick = { recipeToLog = recipe }) { Text("Add") }
                 }
             }
         }
@@ -461,15 +832,29 @@ private fun NutrientsScreen(model: ClaifeViewModel, modifier: Modifier = Modifie
         },
         onDismiss = { foodDialog = false }
     )
-    if (recipeDialog) EntryDialog(
-        title = "New recipe (per serving)",
-        fields = listOf("Name" to "", "kcal" to "", "Protein (g)" to "0", "Carbohydrates (g)" to "0", "Fat (g)" to "0"),
-        onSave = { v ->
-            model.addRecipe(v[0], v[1].toDoubleOrNull() ?: 0.0, v[2].toDoubleOrNull() ?: 0.0, v[3].toDoubleOrNull() ?: 0.0, v[4].toDoubleOrNull() ?: 0.0)
+    if (recipeDialog) RecipeEditorDialog(
+        foods = foods,
+        onSave = { name, ingredients ->
+            model.addRecipe(name, ingredients)
             recipeDialog = false
         },
         onDismiss = { recipeDialog = false }
     )
+    recipeToLog?.let { recipe ->
+        EntryDialog(
+            title = "Add ${recipe.name} to diary",
+            fields = listOf(
+                "Amount (g)" to if (recipe.totalWeightGrams > 0) recipe.totalWeightGrams.toInt().toString() else "100",
+                "Meal (Breakfast/Lunch/Dinner/Snack)" to "Lunch"
+            ),
+            onSave = { values ->
+                val grams = values[0].toDoubleOrNull() ?: 0.0
+                if (grams > 0) model.logRecipe(recipe, grams, values[1].ifBlank { "Snack" }, selectedDate)
+                recipeToLog = null
+            },
+            onDismiss = { recipeToLog = null }
+        )
+    }
     if (scannerOpen) {
         BarcodeScannerDialog(
             onBarcode = { barcode ->
@@ -491,6 +876,94 @@ private fun NutrientsScreen(model: ClaifeViewModel, modifier: Modifier = Modifie
             onDismiss = { scannerOpen = false }
         )
     }
+}
+
+private data class RecipeIngredientDraft(val food: FoodEntity, val grams: String = "100")
+
+@Composable
+private fun RecipeEditorDialog(
+    foods: List<FoodEntity>,
+    onSave: (String, List<Pair<FoodEntity, Double>>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var search by rememberSaveable { mutableStateOf("") }
+    val ingredients = remember { mutableStateListOf<RecipeIngredientDraft>() }
+    val matches = foods.filter { it.name.contains(search.trim(), ignoreCase = true) }
+    val parsedIngredients = ingredients.mapNotNull { draft ->
+        draft.grams.toDoubleOrNull()?.takeIf { it > 0 }?.let { draft.food to it }
+    }
+    val valid = name.isNotBlank() && parsedIngredients.size == ingredients.size && ingredients.isNotEmpty()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Create recipe") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Recipe name") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp)
+                )
+                Text("Ingredients", style = MaterialTheme.typography.titleSmall)
+                ingredients.forEachIndexed { index, draft ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(draft.food.name, modifier = Modifier.weight(1f), maxLines = 2)
+                        OutlinedTextField(
+                            value = draft.grams,
+                            onValueChange = { ingredients[index] = draft.copy(grams = it) },
+                            modifier = Modifier.width(92.dp),
+                            label = { Text("g") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        TextButton(onClick = { ingredients.removeAt(index) }) { Text("Remove") }
+                    }
+                }
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Find a saved food") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp)
+                )
+                LazyColumn(Modifier.heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    items(matches, key = { "recipe-food-${it.id}" }) { food ->
+                        val alreadyAdded = ingredients.any { it.food.id == food.id }
+                        TextButton(
+                            onClick = {
+                                if (!alreadyAdded) ingredients.add(RecipeIngredientDraft(food))
+                            },
+                            enabled = !alreadyAdded,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(food.name)
+                                Text(if (alreadyAdded) "Added" else "Add")
+                            }
+                        }
+                    }
+                }
+                Text(
+                    "Nutrition is calculated from ingredient amounts; you can log any portion by weight.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valid,
+                onClick = { onSave(name.trim(), parsedIngredients) }
+            ) { Text("Save recipe") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -564,10 +1037,14 @@ private fun ProfileScreen(model: ClaifeViewModel, modifier: Modifier = Modifier)
         }
         items(tests, key = { "test-${it.id}" }) { test ->
             val normal = test.value in test.referenceMin..test.referenceMax
+            val recordedTime = if (test.timeEpochMillis == 0L) "" else
+                java.time.Instant.ofEpochMilli(test.timeEpochMillis).atZone(java.time.ZoneId.systemDefault())
+                    .toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))
             SurfaceCard(color = if (normal) SurfaceLow else Color(0xFF3F121D)) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Text(test.testName, fontWeight = FontWeight.SemiBold)
+                        Text("${test.date}${recordedTime.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", style = MaterialTheme.typography.bodySmall)
                         Text("Lab range ${test.referenceMin}–${test.referenceMax} ${test.unit}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text("${test.value} ${test.unit}", color = if (normal) ClinicalNormal else ClinicalError, fontWeight = FontWeight.Bold)
@@ -625,12 +1102,9 @@ private fun ProfileScreen(model: ClaifeViewModel, modifier: Modifier = Modifier)
         onSave = { v -> model.addMedication(v[0], v[1], v[2]); medicationDialog = false },
         onDismiss = { medicationDialog = false }
     )
-    if (testDialog) EntryDialog(
-        title = "Blood test result",
-        fields = listOf("Test name" to "", "Value" to "", "Unit" to "", "Lab range min" to "", "Lab range max" to ""),
-        onSave = { v ->
-            val value = v[1].toDoubleOrNull(); val min = v[3].toDoubleOrNull(); val max = v[4].toDoubleOrNull()
-            if (value != null && min != null && max != null) model.addBloodTest(v[0], value, v[2], min, max)
+    if (testDialog) BloodTestEntryDialog(
+        onSave = { name, value, unit, min, max, dateTime ->
+            model.addBloodTest(name, value, unit, min, max, dateTime)
             testDialog = false
         },
         onDismiss = { testDialog = false }

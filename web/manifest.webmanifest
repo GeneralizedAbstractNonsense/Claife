@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Claife · Health Journal",
   "short_name": "Claife",
-  "description": "An offline-first journal for nutrition, activity and personal health.",
+  "description": "A journal for nutrition, activity and personal health.",
   "lang": "en",
   "start_url": "./",
   "scope": "./",
