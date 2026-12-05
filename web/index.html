@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="Claife: diario offline-first per nutrizione, attività e salute.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.png">
+  <link rel="stylesheet" href="./styles.css">
+  <title>Claife · Diario salute</title>
+</head>
+<body>
+  <header class="topbar">
+    <button class="icon-button" id="menu-button" aria-label="Apri strumenti">☰</button>
+    <a class="brand" href="#" aria-label="Claife home"><img src="./icon.png" alt=""><span>Claife</span></a>
+    <span class="offline" id="connection-status">● Offline-first</span>
+  </header>
+  <main>
+    <section class="view active" id="home-view">
+      <p class="eyebrow" id="today-label"></p>
+      <h1>Il tuo equilibrio,<br><em>un giorno alla volta.</em></h1>
+      <article class="card balance">
+        <div class="balance-heading"><span>Calorie rimanenti</span><span class="pill" id="goal-label">Obiettivo —</span></div>
+        <strong class="big-number" id="remaining">—</strong>
+        <div class="progress"><span id="calorie-progress"></span></div>
+        <div class="metrics"><div><small>Assunte</small><b id="eaten">0 kcal</b></div><div><small>Bruciate</small><b class="teal" id="burned">0 kcal</b></div><div><small>Target</small><b id="goal">— kcal</b></div></div>
+      </article>
+      <div class="section-heading"><h2>Diario pasti</h2><button class="text-button" data-open="food-dialog">＋ Alimento</button></div>
+      <div id="diary-list" class="stack"></div>
+      <div class="section-heading"><h2>Movimento</h2><button class="text-button teal" data-open="walk-dialog">＋ Camminata</button></div>
+      <article class="card compact"><span>Attività registrate oggi</span><strong id="walk-summary">Nessuna camminata</strong><small id="activity-estimate">Registra distanza, durata e dislivello per stimare il dispendio.</small></article>
+      <div class="section-heading"><h2>Promemoria salute</h2><a href="#profile-view" class="text-button" data-tab="profile">Gestisci</a></div>
+      <div id="medication-list" class="stack"></div>
+    </section>
+
+    <section class="view" id="nutrition-view">
+      <p class="eyebrow">ALIMENTAZIONE · OGGI</p><h1>Nutrienti &<br><em>il tuo database.</em></h1>
+      <article class="card"><h2>Macronutrienti</h2><div id="macro-summary" class="macro-list"></div><p class="muted">Riferimenti indicativi modificabili nel profilo; non sostituiscono il parere di un professionista.</p></article>
+      <div class="section-heading"><h2>I tuoi alimenti</h2><button class="text-button" data-open="food-dialog">＋ Crea</button></div>
+      <div id="food-list" class="stack"></div>
+      <div class="section-heading"><h2>Ricettario</h2><button class="text-button" data-open="recipe-dialog">＋ Ricetta</button></div>
+      <div id="recipe-list" class="stack"></div>
+    </section>
+
+    <section class="view" id="profile-view">
+      <p class="eyebrow">PROFILO · SALUTE</p><h1>Conosci i tuoi<br><em>progressi.</em></h1>
+      <article class="card"><div class="section-heading"><h2>Fabbisogno</h2><button class="text-button" data-open="profile-dialog">Modifica</button></div><div id="profile-summary"></div></article>
+      <article class="card"><div class="section-heading"><h2>Peso nel tempo</h2><button class="text-button teal" data-open="weight-dialog">＋ Peso</button></div><div class="chart" id="weight-chart"></div></article>
+      <div class="section-heading"><h2>Terapie</h2><button class="text-button" data-open="med-dialog">＋ Aggiungi</button></div><div id="profile-meds" class="stack"></div>
+      <div class="section-heading"><h2>Esporta i tuoi dati</h2></div>
+      <article class="card export-row"><label>Periodo<select id="export-period"><option value="7">Settimanale</option><option value="14">Bisettimanale</option><option value="30">Mensile</option><option value="60">Bimensile</option><option value="90">Trimestrale</option><option value="180">Semestrale</option><option value="365">Annuale</option></select></label><button class="button" id="export-json">Esporta JSON</button></article>
+    </section>
+  </main>
+  <nav class="bottom-nav" aria-label="Navigazione principale">
+    <button class="nav-item selected" data-tab="home"><span>⌂</span>Home</button>
+    <button class="nav-item" data-tab="nutrition"><span>◉</span>Nutrienti</button>
+    <button class="nav-item" data-tab="profile"><span>♡</span>Profilo</button>
+  </nav>
+
+  <div class="scrim" id="scrim"></div>
+  <aside class="drawer" id="drawer" aria-label="Strumenti rapidi">
+    <div class="section-heading"><h2>La tua lista</h2><button class="icon-button" id="close-drawer" aria-label="Chiudi">×</button></div>
+    <form id="shopping-form" class="inline-form"><input id="shopping-name" placeholder="Aggiungi alla spesa" required><button class="button" aria-label="Aggiungi">＋</button></form>
+    <label class="check-row"><input type="checkbox" id="shopping-recurring"> Articolo ricorrente</label>
+    <button class="text-button" id="readd-recurring">Riaggiungi abituali</button>
+    <div id="shopping-list" class="stack drawer-list"></div>
+    <h2>Note rapide</h2><textarea id="notes" placeholder="Sintomi, idee pasti, promemoria medici…"></textarea><button class="button full" id="save-note">Salva nota</button>
+    <p class="muted small">I tuoi dati restano su questo dispositivo.</p>
+  </aside>
+
+  <dialog id="food-dialog"><form method="dialog" id="food-form"><div class="dialog-head"><h2>Nuovo alimento</h2><button class="icon-button" value="cancel" aria-label="Chiudi">×</button></div><label>Nome<input name="name" required></label><div class="form-grid"><label>kcal / 100 g<input name="calories" type="number" min="0" step="any" required></label><label>Proteine (g)<input name="protein" type="number" min="0" step="any" value="0"></label><label>Carboidrati (g)<input name="carbs" type="number" min="0" step="any" value="0"></label><label>Grassi (g)<input name="fat" type="number" min="0" step="any" value="0"></label><label>Fibre (g)<input name="fiber" type="number" min="0" step="any" value="0"></label><label>Densità g/ml<input name="density" type="number" min=".01" step="any" value="1"></label></div><button class="button full" type="submit">Salva alimento</button></form></dialog>
+  <dialog id="walk-dialog"><form method="dialog" id="walk-form"><div class="dialog-head"><h2>Registra camminata</h2><button class="icon-button" value="cancel" aria-label="Chiudi">×</button></div><div class="form-grid"><label>Distanza (km)<input name="distance" type="number" min=".01" step="any" required></label><label>Durata (min)<input name="duration" type="number" min="1" step="any" required></label><label>Dislivello (m)<input name="elevation" type="number" min="0" step="any" value="0"></label><label>Passi<input name="steps" type="number" min="0" step="1" value="0"></label></div><p class="muted small">Stima ACSM basata su peso, velocità e pendenza registrati.</p><button class="button full" type="submit">Salva attività</button></form></dialog>
+  <dialog id="profile-dialog"><form method="dialog" id="profile-form"><div class="dialog-head"><h2>Profilo e obiettivo</h2><button class="icon-button" value="cancel" aria-label="Chiudi">×</button></div><div class="form-grid"><label>Età<input name="age" type="number" min="13" max="120" required></label><label>Sesso<select name="sex"><option value="female">Donna</option><option value="male">Uomo</option><option value="other">Altro</option></select></label><label>Altezza (cm)<input name="height" type="number" min="100" step="any" required></label><label>Peso (kg)<input name="weight" type="number" min="25" step="any" required></label><label>Target (kg)<input name="target" type="number" min="25" step="any" required></label><label>Piano<select name="plan"><option value="sustainable">Sostenibile</option><option value="manual">Limite manuale</option></select></label><label>Limite kcal<input name="limit" type="number" min="800" value="1800"></label></div><button class="button full" type="submit">Salva profilo</button></form></dialog>
+  <dialog id="weight-dialog"><form method="dialog" id="weight-form"><div class="dialog-head"><h2>Registra peso</h2><button class="icon-button" value="cancel" aria-label="Chiudi">×</button></div><label>Peso (kg)<input name="weight" type="number" min="25" step="any" required></label><button class="button full" type="submit">Salva</button></form></dialog>
+  <dialog id="med-dialog"><form method="dialog" id="med-form"><div class="dialog-head"><h2>Promemoria terapia</h2><button class="icon-button" value="cancel" aria-label="Chiudi">×</button></div><label>Medicinale o vitamina<input name="name" required></label><div class="form-grid"><label>Dosaggio<input name="dosage" required></label><label>Frequenza<input name="frequency" value="Ogni giorno" required></label></div><button class="button full" type="submit">Salva promemoria</button></form></dialog>
+  <dialog id="recipe-dialog"><form method="dialog" id="recipe-form"><div class="dialog-head"><h2>Ricetta (per porzione)</h2><button class="icon-button" value="cancel" aria-label="Chiudi">×</button></div><label>Nome<input name="name" required></label><div class="form-grid"><label>kcal<input name="calories" type="number" min="0" required></label><label>Proteine (g)<input name="protein" type="number" min="0" value="0"></label><label>Carboidrati (g)<input name="carbs" type="number" min="0" value="0"></label><label>Grassi (g)<input name="fat" type="number" min="0" value="0"></label></div><button class="button full" type="submit">Salva ricetta</button></form></dialog>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
