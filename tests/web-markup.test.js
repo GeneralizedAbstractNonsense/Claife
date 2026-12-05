@@ -21,7 +21,7 @@ test("offline shell loads domain logic before the app and caches both scripts", 
   assert.match(serviceWorker, /"\.\/app\.js"/);
   assert.match(serviceWorker, /"\.\/icon-192\.png"/);
   assert.match(serviceWorker, /"\.\/apple-touch-icon\.png"/);
-  assert.match(serviceWorker, /claife-web-v7/);
+  assert.match(serviceWorker, /claife-web-v8/);
   assert.match(serviceWorker, /event\.request\.mode === "navigate"/);
 });
 

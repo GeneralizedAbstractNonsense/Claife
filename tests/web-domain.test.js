@@ -17,7 +17,9 @@ const {
   fullBackup,
   isValidDateKey,
   upsertWeightEntry,
-  buildMedicalReport
+  buildMedicalReport,
+  scaleDiaryEntry,
+  explicitChromosomes
 } = require("../web/domain.js");
 
 test("maintenance follows the estimate and weight loss uses a modest capped planning deficit", () => {
@@ -92,6 +94,36 @@ test("nutrient analysis tracks data completeness and preserves explicit zero val
     { total: 0, knownCount: 1, entryCount: 2 }
   );
   assert.equal(values.find(value => value.key === "calcium").total, null);
+});
+
+test("editing a diary quantity rescales all known nutrients without turning missing values into zero", () => {
+  const entry = {
+    id: "log-1", grams: 100, calories: 210, protein: 8, carbs: 30, fat: 5,
+    fiber: 4, iron: null, sodium: 0
+  };
+  const scaled = scaleDiaryEntry(entry, 150);
+  assert.deepEqual(
+    { grams: scaled.grams, calories: scaled.calories, protein: scaled.protein, fiber: scaled.fiber, iron: scaled.iron, sodium: scaled.sodium },
+    { grams: 150, calories: 315, protein: 12, fiber: 6, iron: null, sodium: 0 }
+  );
+  assert.equal(scaled.id, entry.id);
+  assert.equal(entry.grams, 100);
+  assert.throws(() => scaleDiaryEntry(entry, 0), RangeError);
+});
+
+test("trans status and hormone therapy never infer chromosome data from an F or M selection", () => {
+  assert.equal(explicitChromosomes({
+    biologicalSelection: "F", isTrans: true, isOnHormones: false, chromosomes: "XY"
+  }), "");
+  assert.equal(explicitChromosomes({
+    biologicalSelection: "M", isTrans: true, isOnHormones: true, chromosomes: "XX"
+  }), "");
+  assert.equal(explicitChromosomes({
+    biologicalSelection: "N", intersexProfileType: "condition", chromosomes: "XX"
+  }), "");
+  assert.equal(explicitChromosomes({
+    biologicalSelection: "N", intersexProfileType: "chromosomes", chromosomes: "XY"
+  }), "XY");
 });
 
 test("barcode nutrition maps macronutrients and converts labelled mineral units without guessing", () => {

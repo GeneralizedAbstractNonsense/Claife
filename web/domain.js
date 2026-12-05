@@ -120,6 +120,33 @@
     });
   }
 
+  function scaleDiaryEntry(entry, grams) {
+    if (!entry || typeof entry !== "object") throw new TypeError("A diary entry is required.");
+    const previousGrams = Number(entry.grams);
+    const nextGrams = Number(grams);
+    if (!Number.isFinite(previousGrams) || previousGrams <= 0 ||
+        !Number.isFinite(nextGrams) || nextGrams <= 0) {
+      throw new RangeError("Diary quantities must be positive finite numbers.");
+    }
+    const factor = nextGrams / previousGrams;
+    return {
+      ...entry,
+      grams: nextGrams,
+      ...Object.fromEntries(NUTRIENTS.map(nutrient => {
+        const value = entry[nutrient.key];
+        return [nutrient.key,
+          value === null || value === undefined || value === "" || !Number.isFinite(Number(value))
+            ? null
+            : Number(value) * factor];
+      }))
+    };
+  }
+
+  function explicitChromosomes(profile) {
+    if (profile.biologicalSelection !== "N" || profile.intersexProfileType !== "chromosomes") return "";
+    return profile.chromosomes === "XX" || profile.chromosomes === "XY" ? profile.chromosomes : "";
+  }
+
   function openFoodFactsNutrients(nutriments) {
     if (!nutriments || typeof nutriments !== "object" || Array.isArray(nutriments)) {
       throw new TypeError("Open Food Facts nutrients must be an object.");
@@ -436,7 +463,7 @@
     NUTRIENTS, MICRONUTRIENTS, analyzeNutrients, openFoodFactsNutrients, openFoodFactsEnergy,
     ageFromDateOfBirth, isValidGtin, extractProductGtin, clinicalBmrEstimate, walkingCalories, walkingActivitySummary,
     labRangeStatus, dailyCalorieTarget, cycleStatistics, menstruationPrediction, fullBackup, isValidDateKey,
-    upsertWeightEntry, buildMedicalReport
+    upsertWeightEntry, buildMedicalReport, scaleDiaryEntry, explicitChromosomes
   });
   globalThis.ClaifeDomain = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
