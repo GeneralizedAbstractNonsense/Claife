@@ -1108,3 +1108,124 @@ body{background:var(--bg)}
   .food-browser-item .entry-body strong,.food-library-item .entry-body strong{font-size:13px}
   .food-actions .text-button{font-size:11px}
 }
+
+#diary-list{margin-bottom:20px}
+.app-icon{display:inline-block;width:20px;height:20px;flex:0 0 auto;vertical-align:middle}
+.nutrient-icon .app-icon{width:18px;height:18px}
+.stat-icon .app-icon{width:19px;height:19px}
+.profile-stat-icon .app-icon,.profile-person-icon .app-icon{width:21px;height:21px}
+.section-icon .app-icon{width:19px;height:19px}
+.profile-stat.bmi-stat-button{
+  width:100%;
+  color:inherit;
+  font:inherit;
+  text-align:left;
+  cursor:pointer;
+  transition:border-color .16s ease,background .16s ease;
+}
+.profile-stat.bmi-stat-button:hover,.profile-stat.bmi-stat-button:focus-visible{
+  background:rgba(201,168,236,.12);
+  border-color:rgba(201,168,236,.42);
+}
+.profile-stat.bmi-stat-button .profile-stat-detail{color:#d5b9f1}
+.section-icon{display:inline-flex;align-items:center}
+.bmi-info-value{
+  padding:12px 14px;
+  color:#e7d8f6;
+  background:rgba(201,168,236,.1);
+  border-left:3px solid var(--rose);
+  border-radius:0 12px 12px 0;
+  font-weight:650;
+}
+.bmi-range-list{display:grid;gap:8px;padding:0;list-style:none}
+.bmi-range-list li{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;background:rgba(33,31,41,.75);border-radius:12px}
+.bmi-range-list strong{color:var(--rose);white-space:nowrap}
+.bmi-range-list span{color:var(--muted);text-align:right}
+.nutrient-icon .app-icon,.food-category-filter .app-icon{width:18px;height:18px}
+.food-category-section h3 .app-icon{width:21px;height:21px}
+.food-icon-svg{
+  width:42px;
+  height:42px;
+  flex:0 0 42px;
+  padding:9px;
+  background:rgba(201,168,236,.09);
+  border:1px solid rgba(201,168,236,.12);
+  border-radius:14px;
+}
+.food-category-filter .app-icon{margin-right:1px}
+.food-browser-item .food-icon-svg{margin-right:0}
+.home-nutrients-card{margin-top:0}
+.shopping-summary-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 2px}
+.shopping-summary-row p{margin:0}
+.shopping-summary-row .text-button{font-size:12px}
+.shopping-summary-row .text-button:disabled{opacity:.45}
+.shopping-item{padding:10px 12px;border-radius:15px;transition:opacity .16s ease,background .16s ease}
+.shopping-item input[type=checkbox]{width:21px;height:21px;accent-color:var(--teal)}
+.shopping-item.purchased{opacity:.62}
+.shopping-item.purchased .entry-body strong{text-decoration:line-through;color:var(--muted)}
+.shopping-item .remove{width:38px;height:38px;border-radius:11px;background:rgba(244,114,182,.08);color:#e59db9}
+.shopping-item .remove:hover{background:rgba(244,114,182,.18)}
+.shopping-recurring{color:var(--teal)!important}
+.shopping-empty{padding:14px 10px;text-align:center}
+.meal-builder-form{width:100%;height:100%;min-height:0;display:flex;flex-direction:column;gap:0}
+.meal-builder-header{width:min(100%,1080px);flex:none;display:grid;gap:9px;margin:0 auto}
+.meal-builder-header .dialog-head h2{margin:0}
+.meal-time-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.meal-time-grid label:first-child{grid-column:1/-1}
+.meal-time-grid label{margin:4px 0}
+.meal-builder-header>label{margin:5px 0}
+.meal-builder-content{
+  width:min(100%,1080px);
+  min-height:0;
+  flex:1 1 auto;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+  margin:8px auto;
+  overflow:hidden;
+}
+.meal-builder-pane{min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px}
+.meal-builder-pane h3{flex:none;margin:0;font-size:14px}
+.meal-food-picker,.meal-draft{min-height:0;flex:1 1 auto;align-content:start;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.meal-food-choice,.meal-draft-item{gap:9px;padding:10px 11px;border-radius:15px}
+.meal-food-choice .entry-body,.meal-draft-item .entry-body{min-width:0}
+.meal-food-choice .entry-body strong,.meal-draft-item .entry-body strong{font-size:13px}
+.meal-food-choice .entry-body small,.meal-draft-item .entry-body small{font-size:10px}
+.meal-add-button{min-height:38px;padding:7px 12px;border-radius:12px;font-size:12px}
+.meal-draft-item label{width:104px;flex:0 0 104px;gap:3px;margin:0;font-size:10px}
+.meal-draft-item input{min-height:38px;padding:7px 8px}
+.meal-draft-item .remove{min-width:34px}
+.meal-builder-footer{width:min(100%,1080px);flex:none;margin:0 auto}
+.meal-builder-footer .button.full{margin-top:6px}
+html.android-webview dialog[open]{
+  position:fixed!important;
+  inset:0!important;
+  z-index:9999!important;
+  width:100%!important;
+  height:100vh!important;
+  height:100dvh!important;
+  min-height:100vh!important;
+  min-height:100dvh!important;
+  max-width:none!important;
+  max-height:none!important;
+  margin:0!important;
+  padding:16px!important;
+  box-sizing:border-box!important;
+  transform:none!important;
+  border:0!important;
+  border-radius:0!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}
+html.android-webview dialog[open]>form{min-height:100%;display:flex;flex-direction:column}
+html.android-webview .food-browser-dialog[open]{display:flex!important;overflow:hidden!important}
+@media(max-width:600px){
+  .food-icon-svg{width:36px;height:36px;flex-basis:36px;padding:7px;border-radius:12px}
+  .meal-builder-content{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+  .meal-food-choice,.meal-draft-item{gap:7px;padding:9px}
+  .bmi-range-list li{align-items:flex-start;flex-direction:column;gap:3px}
+  .bmi-range-list span{text-align:left}
+  .shopping-summary-row{align-items:flex-start}
+}

@@ -21,7 +21,7 @@ test("offline shell loads domain logic before the app and caches both scripts", 
   assert.match(serviceWorker, /"\.\/app\.js"/);
   assert.match(serviceWorker, /"\.\/icon-192\.png"/);
   assert.match(serviceWorker, /"\.\/apple-touch-icon\.png"/);
-  assert.match(serviceWorker, /claife-web-v9/);
+  assert.match(serviceWorker, /claife-web-v10/);
   assert.match(serviceWorker, /event\.request\.mode === "navigate"/);
 });
 
@@ -59,6 +59,41 @@ test("profile and walk forms expose the new estimates and optional inputs", () =
   assert.match(html, /id="profile-bmi-preview"/);
   assert.match(html, /id="goal-forecast"/);
   assert.match(app, /projectWeightGoal/);
+});
+
+test("Android WebView dialogs are forced to use the full viewport", () => {
+  const styles = fs.readFileSync("web/ux.css", "utf8");
+  assert.match(app, /window\.AndroidBridge\) document\.documentElement\.classList\.add\("android-webview"\)/);
+  assert.match(styles, /html\.android-webview dialog\[open\][\s\S]*?position:fixed!important/);
+  assert.match(styles, /width:100%!important/);
+  assert.match(styles, /height:100vh!important/);
+});
+
+test("a meal can be assembled with shared times and multiple foods before saving", () => {
+  const meal = html.match(/<dialog id="meal-builder-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  assert.match(html, /id="start-meal"/);
+  assert.match(meal, /name="mealStartTime" type="time"/);
+  assert.match(meal, /name="mealEndTime" type="time"/);
+  assert.match(meal, /id="meal-food-picker"/);
+  assert.match(meal, /id="meal-draft"/);
+  assert.match(app, /db\.diary\.push\(\.\.\.entries\)/);
+  assert.match(app, /foodDiaryEntry\(source, grams, meal, start, end\)/);
+  assert.match(app, /recipeDiaryEntry\(source, grams, meal, start, end\)/);
+});
+
+test("profile allergies collapse, BMI opens detailed guidance, and shopping items can be cleared or removed", () => {
+  assert.match(app, /class="optional-details allergy-details"/);
+  assert.match(html, /id="bmi-info-dialog"/);
+  assert.match(html, /id="clear-completed-shopping"/);
+  assert.match(app, /data-remove-shopping=/);
+  const styles = fs.readFileSync("web/ux.css", "utf8");
+  assert.match(styles, /#diary-list\{margin-bottom:20px\}/);
+});
+
+test("web interface uses custom vector icons instead of emoji", () => {
+  assert.doesNotMatch(`${html}\n${app}`, /\p{Extended_Pictographic}/u);
+  assert.match(app, /const iconMarkup =/);
+  assert.match(app, /<svg class="app-icon/);
 });
 
 test("profile captures date of birth instead of asking for age", () => {

@@ -356,19 +356,30 @@ test("medical report includes recorded nutrition, provenance fields and dated re
   }, "2026-03-07T12:00:00.000Z");
   assert.equal(report.fromDate, "2026-03-01");
   assert.equal(report.generatedAt, "2026-03-07T12:00:00.000Z");
-  assert.match(report.sections[0].lines.join("\n"), /Hormone therapy: true/);
+  assert.match(report.sections[0].lines.join("\n"), /Hormone therapy: yes/);
   assert.match(report.sections[0].lines.join("\n"), /Diet pattern: vegan · Blood group: O\+ · Allergies \(self-reported\): Peanuts/);
-  assert.match(report.sections[0].lines.join("\n"), /BMI: 24\.2 · Within adult reference range/);
+  assert.match(report.sections[0].lines.join("\n"), /BMI 24\.2 · Within adult reference range/);
   assert.match(report.sections[0].lines.join("\n"), /Estimated target date: 2026-03-20/);
-  assert.match(report.sections.find(section => section.title === "Walking and activity").lines.join("\n"), /0\.5 % slope · 10 m elevation/);
-  assert.match(report.sections.find(section => section.title === "Walking and activity").lines.join("\n"), /30 min \(estimated\)/);
+  assert.match(report.sections.find(section => section.title === "Walking and activity").lines.join("\n"), /Slope: 0\.5 % · Elevation: 10 m/);
+  assert.match(report.sections.find(section => section.title === "Walking and activity").lines.join("\n"), /Duration: 30 min \(estimated\)/);
   const diaryLines = report.sections.find(section => section.title === "Food diary").lines.join("\n");
-  assert.match(diaryLines, /Recorded totals \(known values only\): Energy: 300 kcal/);
+  assert.match(diaryLines, /Known nutrition totals: Energy 300 kcal/);
   assert.match(diaryLines, /Recipe/);
-  assert.match(diaryLines, /Vitamin B12: not reported \(0\/1 food records\)/);
+  assert.doesNotMatch(diaryLines, /not reported/i);
   assert.doesNotMatch(diaryLines, /Old food/);
   assert.match(report.sections.find(section => section.title === "Blood tests").lines.join("\n"), /Ferritin/);
   assert.match(report.sections.find(section => section.title === "Medication and supplements").lines.join("\n"), /Taken/);
   assert.match(report.sections.find(section => section.title === "Personal note").lines[0], /Discuss result/);
   assert.throws(() => buildMedicalReport(state, "2026-03-08", "2026-03-07", {}), RangeError);
+});
+
+test("medical report omits descriptors for values that were not recorded", () => {
+  const report = buildMedicalReport({
+    profile: {},
+    diary: [{ date: "2026-03-01", name: "Water", grams: 100 }],
+    walks: [{ date: "2026-03-01" }]
+  }, "2026-03-01", "2026-03-07", {});
+  const lines = report.sections.flatMap(section => section.lines).join("\n");
+  assert.match(lines, /Water/);
+  assert.doesNotMatch(lines, /\b(?:not reported|not recorded|not calculated|not specified|not entered|unavailable)\b/i);
 });

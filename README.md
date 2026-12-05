@@ -47,6 +47,8 @@ The interface uses a vertical mobile layout, wrapped controls, large touch targe
 
 The food browser opens as a full-screen, searchable view grouped by category; saved foods have editable category and icon metadata and can be deleted without removing existing diary entries or recipe ingredients. Profile calculates BMI from the recorded height and weight; adult reference bands are not applied to minors. For adult weight-loss goals, the projected date is a linear estimate based on the current calorie deficit and approximately 7,700 kcal per kg. Walk duration defaults to 12 minutes per kilometre when omitted, with a user-editable 0.5% slope estimate for urban routes; neither value is a route measurement.
 
+The Android APK identifies its WebView and forces open HTML dialogs to fill that WebView's viewport independently of CSS breakpoints, including food and walking forms. Food entry also supports a meal workflow: select the meal and shared start/end times, add several saved foods or recipes with quantities, and save them together. Profile allergy details are collapsible, BMI opens an explanation of adult screening ranges and limitations, shopping items can be checked, removed or cleared when purchased, and report exports omit fields without recorded values. Nutrition, profile and food-category pictograms are custom colored SVGs rather than emoji.
+
 Run the web calculation, report, backup and markup tests with Node.js:
 
 ```sh

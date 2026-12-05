@@ -427,64 +427,127 @@
       : null;
     const display = (value, unit = "") => {
       const parsed = number(value);
-      return parsed === null ? "Not reported" : `${parsed}${unit ? ` ${unit}` : ""}`;
+      return parsed === null ? null : `${parsed}${unit ? ` ${unit}` : ""}`;
     };
+    const field = (label, value) => value === null || value === undefined || String(value).trim() === ""
+      ? null
+      : `${label}: ${value}`;
+    const compact = (...parts) => parts.filter(part => part !== null && part !== undefined && String(part).trim()).join(" · ");
     const timeRange = (start, end) => start || end ? `${start || "—"}–${end || "—"}` : "";
     const diary = list("diary").filter(item => inRange(item.date)).sort((a, b) => a.date.localeCompare(b.date));
     const nutritionTotals = analyzeNutrients(diary);
     const allergyList = Array.isArray(profile.allergies)
       ? profile.allergies.filter(Boolean).join(", ")
       : String(profile.allergies || "");
-    const allergySummary = [allergyList, profile.otherAllergies].filter(Boolean).join(", ") || "Not recorded";
+    const allergySummary = [allergyList, profile.otherAllergies].filter(Boolean).join(", ");
+    const bodyMeasurements = compact(
+      field("Age", display(profile.age, "years")),
+      field("Sex for estimate", profile.sex),
+      field("Height", display(profile.height, "cm")),
+      field("Current weight", display(profile.weight, "kg")),
+      field("Target weight", display(profile.target, "kg"))
+    );
+    const knownTotals = nutritionTotals
+      .filter(nutrient => nutrient.total !== null)
+      .map(nutrient => `${nutrient.label} ${Number(nutrient.total.toFixed(2))} ${nutrient.unit}`);
+    const biologicalProfile = profile.biologicalSelection
+      ? compact(
+          field("Biological selection", profile.biologicalSelection),
+          `Trans: ${Boolean(profile.isTrans) ? "yes" : "no"}`,
+          `Hormone therapy: ${Boolean(profile.isOnHormones) ? "yes" : "no"}`
+        )
+      : null;
     const sections = [
       {
         title: "Profile and estimates",
         lines: [
-          `Name: ${profile.name || "Not provided"}`,
-          `Age: ${profile.age ?? "Not provided"} · Sex for estimate: ${profile.sex || "Not specified"} · Height: ${profile.height ?? "Not provided"} cm · Current weight: ${profile.weight ?? "Not provided"} kg · Target: ${profile.target ?? "Not provided"} kg`,
-          `BMI: ${estimates.bmi?.value ?? "Not calculated"}${estimates.bmi?.category ? ` · ${estimates.bmi.category}` : ""} · screening measure only, not a diagnosis.`,
-          `Diet pattern: ${profile.dietaryPattern || "Not specified"} · Blood group: ${profile.bloodGroup || "Not recorded"} · Allergies (self-reported): ${allergySummary}`,
-          `Goal: ${estimates.goalMode || profile.plan || "Not specified"} · Daily target: ${estimates.goal == null ? "Not calculated" : display(estimates.goal, "kcal")}`,
-          `Estimated target date: ${estimates.projection?.date || "Not available"} · linear planning estimate, not a guarantee.`,
-          `BMR: ${estimates.bmr == null ? "Not calculated" : display(estimates.bmr, "kcal/day")} (${estimates.formula || "estimate"}) · TDEE: ${estimates.tdee == null ? "Not calculated" : display(estimates.tdee, "kcal/day")}`,
-          `Equation coefficient: ${estimates.referenceProfile || "Not selected"}; hormone status and gender identity are not used to adjust this equation.`,
-          `Biological selection: ${profile.biologicalSelection || "Not specified"} · Trans: ${Boolean(profile.isTrans)} · Hormone therapy: ${Boolean(profile.isOnHormones)}`,
-          `Hormone type: ${profile.hormoneType || "Not specified"} · Regimen: ${profile.hormoneRegimen || "Not specified"} · Dose: ${profile.hormoneDosage || "Not specified"}`,
-          `Hormone start: ${profile.hormoneStartDate || "Not specified"} · Months at target: ${display(estimates.monthsOnHormones)}`,
-          `Estradiol: ${profile.estradiolPgMl ?? "Not entered"} pg/mL · Testosterone: ${profile.testosteroneNgDl ?? "Not entered"} ng/dL · Body fat: ${profile.bodyFatPercent ?? "Not entered"}%`,
-          `Intersex condition: ${profile.customIntersexCondition || profile.intersexCondition || "Not specified"} · Chromosomes: ${profile.chromosomes || "Not specified"}`,
-          `Blood-test reference intervals are the ranges entered from the laboratory; Claife does not replace them with generic ranges.`
-        ]
+          field("Name", profile.name),
+          bodyMeasurements,
+          number(estimates.bmi?.value) === null ? null : `BMI ${display(estimates.bmi.value)}${estimates.bmi.category ? ` · ${estimates.bmi.category}` : ""} · screening measure only, not a diagnosis.`,
+          compact(
+            field("Diet pattern", profile.dietaryPattern && profile.dietaryPattern !== "unknown" ? profile.dietaryPattern : null),
+            field("Blood group", profile.bloodGroup),
+            allergySummary ? `Allergies (self-reported): ${allergySummary}` : null
+          ),
+          compact(field("Goal", estimates.goalMode || profile.plan), field("Daily target", display(estimates.goal, "kcal"))),
+          estimates.projection?.date ? `Estimated target date: ${estimates.projection.date} · linear planning estimate, not a guarantee.` : null,
+          compact(
+            field("BMR", display(estimates.bmr, "kcal/day")),
+            estimates.bmr == null || !estimates.formula ? null : `Equation: ${estimates.formula}`,
+            field("TDEE", display(estimates.tdee, "kcal/day"))
+          ),
+          field("Equation coefficient", estimates.referenceProfile),
+          biologicalProfile,
+          profile.isOnHormones ? compact(
+            field("Hormone type", profile.hormoneType),
+            field("Regimen", profile.hormoneRegimen),
+            field("Dose", profile.hormoneDosage),
+            field("Hormone start", profile.hormoneStartDate),
+            field("Months at target", display(estimates.monthsOnHormones))
+          ) : null,
+          compact(
+            field("Estradiol", display(profile.estradiolPgMl, "pg/mL")),
+            field("Testosterone", display(profile.testosteroneNgDl, "ng/dL")),
+            field("Body fat", display(profile.bodyFatPercent, "%"))
+          ),
+          compact(
+            field("Intersex condition", profile.customIntersexCondition || profile.intersexCondition),
+            field("Chromosomes", profile.chromosomes)
+          ),
+          "Blood-test reference intervals are the ranges entered from the laboratory; Claife does not replace them with generic ranges."
+        ].filter(Boolean)
       },
       {
         title: "Food diary",
         lines: [
-          ...(diary.length ? [`Recorded totals (known values only): ${nutritionTotals.map(nutrient => `${nutrient.label}: ${nutrient.total === null ? "not reported" : `${Number(nutrient.total.toFixed(2))} ${nutrient.unit}`} (${nutrient.knownCount}/${nutrient.entryCount} food records)`).join(" · ")}`] : []),
+          ...(knownTotals.length ? [`Known nutrition totals: ${knownTotals.join(" · ")}`] : []),
           ...diary.map(item => {
-            const values = NUTRIENTS.filter(nutrient => nutrient.group !== "energy")
-              .map(nutrient => `${nutrient.label} ${display(item[nutrient.key], nutrient.unit)}`).join(" · ");
-            return `${item.date} · ${item.meal || "Meal"} · ${item.name || "Food"} · ${display(item.grams, "g")} · Energy ${display(item.calories, "kcal")} · ${values}${timeRange(item.mealStartTime, item.mealEndTime) ? ` · ${timeRange(item.mealStartTime, item.mealEndTime)}` : ""}${item.nutritionSource ? ` · Source: ${item.nutritionSource}` : ""}`;
+            const nutrients = NUTRIENTS.filter(nutrient => nutrient.group !== "energy")
+              .map(nutrient => {
+                const value = display(item[nutrient.key], nutrient.unit);
+                return value ? `${nutrient.label} ${value}` : null;
+              });
+            return compact(
+              item.date,
+              item.meal,
+              item.name,
+              field("Amount", display(item.grams, "g")),
+              field("Energy", display(item.calories, "kcal")),
+              ...nutrients,
+              timeRange(item.mealStartTime, item.mealEndTime) ? `Time ${timeRange(item.mealStartTime, item.mealEndTime)}` : null,
+              field("Source", item.nutritionSource)
+            );
           })
         ]
       },
       {
         title: "Walking and activity",
-        lines: list("walks").filter(item => inRange(item.date)).sort((a, b) => a.date.localeCompare(b.date)).map(item =>
-          `${item.date} · ${display(item.distance, "km")} · ${display(item.duration, "min")}${item.durationEstimated ? " (estimated)" : ""} · ${display(item.slope, "% slope")} · ${display(item.elevation, "m elevation")} · ${display(item.steps, "steps")} · ${display(item.calories, "kcal")}`
-        )
+        lines: list("walks").filter(item => inRange(item.date)).sort((a, b) => a.date.localeCompare(b.date)).map(item => compact(
+          item.date,
+          field("Distance", display(item.distance, "km")),
+          field("Duration", `${display(item.duration, "min") || ""}${item.durationEstimated && display(item.duration, "min") ? " (estimated)" : ""}`),
+          field("Slope", display(item.slope, "%")),
+          field("Elevation", display(item.elevation, "m")),
+          field("Steps", display(item.steps)),
+          field("Energy", display(item.calories, "kcal"))
+        ))
       },
       {
         title: "Weight history",
         lines: list("weights").filter(item => inRange(item.date)).sort((a, b) => a.date.localeCompare(b.date)).map(item =>
-          `${item.date} · ${display(item.weight, "kg")}${item.note ? ` · ${item.note}` : ""}`
+          compact(item.date, field("Weight", display(item.weight, "kg")), field("Note", item.note))
         )
       },
       {
         title: "Medication and supplements",
         lines: [
-          ...list("meds").map(item => `Plan: ${item.name || "Medication"} · ${item.dosage || "Dose not specified"} · ${item.frequency || "Frequency not specified"}`),
+          ...list("meds").map(item => compact(
+            field("Plan", item.name),
+            field("Dose", item.dosage),
+            field("Frequency", item.frequency)
+          )),
           ...list("intakes").filter(item => inRange(item.date)).sort((a, b) => a.date.localeCompare(b.date)).map(item =>
-            `${item.date} · ${list("meds").find(med => med.id === item.id)?.name || "Medication"} · ${item.taken ? "Taken" : "Not taken"}`
+            compact(item.date, list("meds").find(med => med.id === item.id)?.name, item.taken ? "Taken" : "Not taken")
           )
         ]
       },
@@ -493,14 +556,31 @@
         lines: list("bloodTests").filter(item => inRange(String(item.datetime || "").slice(0, 10))).sort((a, b) => String(a.datetime || "").localeCompare(String(b.datetime || ""))).map(item => {
           const value = number(item.value), minimum = number(item.min), maximum = number(item.max);
           const withinRange = labRangeStatus(value, minimum, maximum);
-          return `${String(item.datetime || "Date not recorded").replace("T", " ")} · ${item.name || "Test"}: ${display(item.value, item.unit)} · Entered lab range ${minimum === null || maximum === null ? "not recorded" : `${minimum}–${maximum} ${item.unit || ""}`} · ${withinRange === null ? "Range comparison unavailable" : withinRange ? "Within entered range" : "Outside entered range"}`;
+          return compact(
+            String(item.datetime || "").replace("T", " "),
+            field("Test", item.name),
+            field("Value", display(value, item.unit)),
+            minimum === null || maximum === null ? null : `Lab range ${minimum}–${maximum}${item.unit ? ` ${item.unit}` : ""}`,
+            withinRange === null ? null : withinRange ? "Within entered range" : "Outside entered range"
+          );
         })
       },
       {
         title: "Period records",
-        lines: list("cycleEntries").filter(item => inRange(item.date)).sort((a, b) => a.date.localeCompare(b.date)).map(item =>
-          `${item.date} · Bleeding: ${item.flowLevel || "Not recorded"} · Start: ${Boolean(item.periodStarted)} · End: ${Boolean(item.periodEnded)} · Pain: ${item.painLevel == null ? "Not recorded" : `${item.painLevel}/10`}${item.symptoms ? ` · Symptoms: ${item.symptoms.split("|").join(", ")}` : ""}${item.note ? ` · Note: ${item.note}` : ""}`
-        )
+        lines: list("cycleEntries").filter(item => inRange(item.date)).sort((a, b) => a.date.localeCompare(b.date)).map(item => {
+          const pain = display(item.painLevel);
+          return compact(
+            item.date,
+            field("Bleeding", item.flowLevel && item.flowLevel !== "not_recorded" ? item.flowLevel : null),
+            item.periodStarted ? "Period started" : null,
+            item.periodEnded ? "Period ended" : null,
+            field("Pain", pain === null ? null : `${pain}/10`),
+            item.symptoms ? `Symptoms: ${item.symptoms.split("|").join(", ")}` : null,
+            field("Mood", item.mood),
+            field("Discharge", item.discharge),
+            field("Note", item.note)
+          );
+        })
       },
       {
         title: "Tracked micronutrients",
@@ -512,10 +592,8 @@
         }).filter(Boolean)
       },
       ...(state.note ? [{ title: "Personal note", lines: [String(state.note)] }] : [])
-    ];
-    for (const section of sections) {
-      if (section.lines.length === 0) section.lines.push("No records in this period.");
-    }
+    ].map(section => ({ ...section, lines: section.lines.filter(Boolean) }))
+      .filter(section => section.lines.length > 0);
     return { title: "Claife health report", fromDate, toDate, generatedAt, sections };
   }
 
