@@ -21,7 +21,7 @@ test("offline shell loads domain logic before the app and caches both scripts", 
   assert.match(serviceWorker, /"\.\/app\.js"/);
   assert.match(serviceWorker, /"\.\/icon-192\.png"/);
   assert.match(serviceWorker, /"\.\/apple-touch-icon\.png"/);
-  assert.match(serviceWorker, /claife-web-v8/);
+  assert.match(serviceWorker, /claife-web-v9/);
   assert.match(serviceWorker, /event\.request\.mode === "navigate"/);
 });
 
@@ -40,6 +40,25 @@ test("cycle tracking is a dedicated tab and food scan remains in the food picker
   const picker = html.match(/<dialog id="food-picker-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
   assert.match(picker, /id="scan-barcode"/);
   assert.match(html, /id="health-profile-fields"/);
+});
+
+test("food browsing is a categorized full-screen library with editable metadata and deletion", () => {
+  const picker = html.match(/<dialog id="food-picker-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  assert.match(picker, /class="picker-dialog food-browser-dialog"/);
+  assert.match(picker, /id="food-browser-categories"/);
+  assert.match(html, /name="category"/);
+  assert.match(html, /name="icon"/);
+  assert.match(app, /data-delete-food=/);
+});
+
+test("profile and walk forms expose the new estimates and optional inputs", () => {
+  const walkForm = html.match(/<dialog id="walk-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  assert.match(walkForm, /name="duration"[^>]*placeholder="Estimate from distance"/);
+  assert.doesNotMatch(walkForm.match(/<input name="duration"[^>]*>/)?.[0] || "", /\brequired\b/);
+  assert.match(walkForm, /name="slope"[^>]*value="\.5"/);
+  assert.match(html, /id="profile-bmi-preview"/);
+  assert.match(html, /id="goal-forecast"/);
+  assert.match(app, /projectWeightGoal/);
 });
 
 test("profile captures date of birth instead of asking for age", () => {

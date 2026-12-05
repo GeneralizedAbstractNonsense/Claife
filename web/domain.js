@@ -52,6 +52,22 @@
     return year - birthYear - (month < birthMonth || (month === birthMonth && day < birthDay) ? 1 : 0);
   }
 
+  function bodyMassIndex(weightKg, heightCm, age) {
+    const weight = Number(weightKg), height = Number(heightCm);
+    if (!Number.isFinite(weight) || weight <= 0 || !Number.isFinite(height) || height <= 0) {
+      return { value: null, category: null };
+    }
+    const rawValue = weight / ((height / 100) ** 2);
+    const value = Math.round(rawValue * 10) / 10;
+    const adult = Number.isFinite(Number(age)) && Number(age) >= 18;
+    const category = !adult ? null
+      : rawValue < 18.5 ? "Below adult reference range"
+        : rawValue < 25 ? "Within adult reference range"
+          : rawValue < 30 ? "Above adult reference range"
+            : "Higher adult screening range";
+    return { value, category };
+  }
+
   function isValidGtin(value) {
     if (!/^(?:\d{8}|\d{12}|\d{13}|\d{14})$/.test(String(value))) return false;
     const digits = String(value).split("").map(Number);
@@ -196,6 +212,29 @@
     return Math.round(netOxygenCost * weightKg / 200 * durationMinutes);
   }
 
+  function walkingSessionEstimate(distanceKm, durationMinutes, slopePercent = 0.5) {
+    const distance = Number(distanceKm);
+    const durationInput = durationMinutes == null || String(durationMinutes).trim() === ""
+      ? null
+      : Number(durationMinutes);
+    const slopeInput = slopePercent == null || String(slopePercent).trim() === ""
+      ? 0.5
+      : Number(slopePercent);
+    if (!Number.isFinite(distance) || distance <= 0 ||
+        (durationInput !== null && (!Number.isFinite(durationInput) || durationInput <= 0)) ||
+        !Number.isFinite(slopeInput) || slopeInput < 0 || slopeInput > 20) {
+      throw new RangeError("Walk estimates need a positive distance and duration, and a slope from 0 to 20 percent.");
+    }
+    const duration = durationInput ?? distance * 12;
+    const elevationGainMeters = Math.round(distance * 1000 * slopeInput / 100 * 10) / 10;
+    return {
+      durationMinutes: duration,
+      durationEstimated: durationInput === null,
+      slopePercent: slopeInput,
+      elevationGainMeters
+    };
+  }
+
   function walkingActivitySummary(walks, toDate) {
     if (!Array.isArray(walks) || !isValidDateKey(toDate)) {
       throw new TypeError("Walking history and a valid reference date are required.");
@@ -261,6 +300,25 @@
     if (mode === "maintain") return { mode, calories: Math.round(tdee) };
     const deficit = Math.min(500, Math.round(tdee * 0.1));
     return { mode, calories: Math.round(tdee - deficit), warning: "Planning estimate only; not a medical prescription." };
+  }
+
+  function projectWeightGoal(profile, tdee, targetCalories, asOfDate, mode = profile?.plan) {
+    const currentWeight = Number(profile?.weight), targetWeight = Number(profile?.target);
+    const age = Number(profile?.age), maintenance = Number(tdee), intake = Number(targetCalories);
+    const start = dateOrdinal(asOfDate);
+    if (mode !== "lose" || !Number.isFinite(age) || age < 18 ||
+        !Number.isFinite(currentWeight) || !Number.isFinite(targetWeight) || targetWeight <= 0 ||
+        targetWeight >= currentWeight || !Number.isFinite(maintenance) || maintenance <= 0 ||
+        !Number.isFinite(intake) || intake <= 0 || maintenance <= intake || start === null) return null;
+    const dailyDeficit = maintenance - intake;
+    const days = Math.ceil((currentWeight - targetWeight) * 7700 / dailyDeficit);
+    const targetDate = new Date(start + days * DAY_MS);
+    if (!Number.isFinite(targetDate.getTime())) return null;
+    return {
+      date: targetDate.toISOString().slice(0, 10),
+      days,
+      weeklyLossKg: Math.round(dailyDeficit * 7 / 7700 * 100) / 100
+    };
   }
 
   function cycleStatistics(entries, asOfDate) {
@@ -384,8 +442,10 @@
         lines: [
           `Name: ${profile.name || "Not provided"}`,
           `Age: ${profile.age ?? "Not provided"} · Sex for estimate: ${profile.sex || "Not specified"} · Height: ${profile.height ?? "Not provided"} cm · Current weight: ${profile.weight ?? "Not provided"} kg · Target: ${profile.target ?? "Not provided"} kg`,
+          `BMI: ${estimates.bmi?.value ?? "Not calculated"}${estimates.bmi?.category ? ` · ${estimates.bmi.category}` : ""} · screening measure only, not a diagnosis.`,
           `Diet pattern: ${profile.dietaryPattern || "Not specified"} · Blood group: ${profile.bloodGroup || "Not recorded"} · Allergies (self-reported): ${allergySummary}`,
           `Goal: ${estimates.goalMode || profile.plan || "Not specified"} · Daily target: ${estimates.goal == null ? "Not calculated" : display(estimates.goal, "kcal")}`,
+          `Estimated target date: ${estimates.projection?.date || "Not available"} · linear planning estimate, not a guarantee.`,
           `BMR: ${estimates.bmr == null ? "Not calculated" : display(estimates.bmr, "kcal/day")} (${estimates.formula || "estimate"}) · TDEE: ${estimates.tdee == null ? "Not calculated" : display(estimates.tdee, "kcal/day")}`,
           `Equation coefficient: ${estimates.referenceProfile || "Not selected"}; hormone status and gender identity are not used to adjust this equation.`,
           `Biological selection: ${profile.biologicalSelection || "Not specified"} · Trans: ${Boolean(profile.isTrans)} · Hormone therapy: ${Boolean(profile.isOnHormones)}`,
@@ -410,7 +470,7 @@
       {
         title: "Walking and activity",
         lines: list("walks").filter(item => inRange(item.date)).sort((a, b) => a.date.localeCompare(b.date)).map(item =>
-          `${item.date} · ${display(item.distance, "km")} · ${display(item.duration, "min")} · ${display(item.elevation, "m elevation")} · ${display(item.steps, "steps")} · ${display(item.calories, "kcal")}`
+          `${item.date} · ${display(item.distance, "km")} · ${display(item.duration, "min")}${item.durationEstimated ? " (estimated)" : ""} · ${display(item.slope, "% slope")} · ${display(item.elevation, "m elevation")} · ${display(item.steps, "steps")} · ${display(item.calories, "kcal")}`
         )
       },
       {
@@ -461,7 +521,8 @@
 
   const api = Object.freeze({
     NUTRIENTS, MICRONUTRIENTS, analyzeNutrients, openFoodFactsNutrients, openFoodFactsEnergy,
-    ageFromDateOfBirth, isValidGtin, extractProductGtin, clinicalBmrEstimate, walkingCalories, walkingActivitySummary,
+    ageFromDateOfBirth, bodyMassIndex, isValidGtin, extractProductGtin, clinicalBmrEstimate,
+    walkingCalories, walkingSessionEstimate, walkingActivitySummary, projectWeightGoal,
     labRangeStatus, dailyCalorieTarget, cycleStatistics, menstruationPrediction, fullBackup, isValidDateKey,
     upsertWeightEntry, buildMedicalReport, scaleDiaryEntry, explicitChromosomes
   });

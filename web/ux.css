@@ -729,3 +729,382 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;transition:none!important}
 }
+
+body{background:var(--bg)}
+.optional-details{
+  display:block;
+  margin:16px 0;
+  padding:13px 16px;
+  background:rgba(33,31,41,.58);
+  border-color:#403b49;
+  border-radius:17px;
+}
+.optional-details summary{
+  min-height:38px;
+  display:flex;
+  align-items:center;
+  padding:2px 0;
+  color:#d5b9f1;
+  line-height:1.4;
+}
+.optional-details[open] summary{
+  margin-bottom:13px;
+  padding-bottom:12px;
+  border-bottom:1px solid rgba(183,177,192,.16);
+}
+.optional-details .form-grid{margin-top:14px}
+.optional-details>p{margin:8px 0 14px}
+.optional-details>.food-source-list{margin-top:10px}
+.calendar-panel{
+  margin:0 0 22px;
+  padding:14px 16px 12px;
+  background:rgba(25,23,32,.82);
+  border:1px solid var(--line);
+  border-radius:21px;
+}
+.calendar-panel-heading{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+}
+.calendar-selected-date{min-width:0}
+.calendar-selected-date .eyebrow{margin:0 0 3px;color:var(--text);font-size:14px;letter-spacing:0}
+.calendar-selected-date>small{color:var(--muted);font-size:11px}
+.calendar-toolbar{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:4px;
+  margin:0;
+}
+.calendar-nav{
+  flex:0 0 42px;
+  width:42px;
+  height:42px;
+  color:var(--muted);
+  background:transparent;
+  border-color:transparent;
+  border-radius:50%;
+}
+.calendar-nav:hover{color:var(--rose);background:var(--accent-wash)}
+.calendar-today{min-width:44px;padding-inline:10px}
+.calendar-picker{
+  position:relative;
+  display:grid;
+  place-items:center;
+  flex:0 0 42px;
+  width:42px;
+  height:42px;
+  color:var(--muted);
+  background:transparent;
+  border:1px solid transparent;
+  border-radius:50%;
+}
+.calendar-picker>span{font-size:19px}
+.calendar-picker input{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  min-height:42px;
+  padding:0;
+  opacity:0;
+  cursor:pointer;
+}
+.calendar-picker:focus-within{outline:2px solid var(--teal);outline-offset:2px}
+.calendar-range{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:12px;
+  margin:9px 2px 5px;
+}
+.calendar-range strong{font-size:15px;font-weight:650;letter-spacing:-.01em}
+.calendar-range small{color:var(--muted);font-size:11px}
+.day-strip{
+  gap:4px;
+  margin:0;
+  padding:3px 0 0;
+}
+.day-chip{
+  min-height:54px;
+  gap:1px;
+  background:transparent;
+  border:1px solid transparent;
+  border-radius:15px;
+  color:var(--muted);
+}
+.day-chip small{font-size:10px;text-transform:capitalize}
+.day-chip b{font-size:16px;font-weight:600}
+.day-chip.selected{
+  color:var(--rose);
+  background:rgba(201,168,236,.13);
+  border:1px solid rgba(201,168,236,.3);
+  box-shadow:none;
+}
+.day-chip:hover:not(.selected){color:var(--text);background:rgba(255,255,255,.04)}
+.day-chip[aria-current=date]:not(.selected) b{color:var(--teal)}
+.goal-forecast{
+  margin:9px 0 15px;
+  padding:11px 13px;
+  color:#e4d7f0;
+  background:rgba(201,168,236,.09);
+  border-left:3px solid var(--rose);
+  border-radius:0 13px 13px 0;
+  font-size:13px;
+  line-height:1.45;
+}
+.goal-forecast[hidden]{display:none}
+.macro-list{gap:17px;margin-top:18px}
+.nutrient-total{gap:5px}
+.macro-head{
+  display:grid;
+  grid-template-columns:30px minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px;
+  margin-bottom:2px;
+  font-size:13px;
+}
+.macro-head b{font-weight:650}
+.macro-head>span:last-child{font-variant-numeric:tabular-nums;text-align:right}
+.nutrient-icon{
+  width:27px;
+  height:27px;
+  display:inline-grid;
+  flex:0 0 27px;
+  place-items:center;
+  border-radius:9px;
+  background:rgba(255,255,255,.065);
+  font-size:15px;
+  line-height:1;
+}
+.nutrient-calories .nutrient-icon,.stat-energy .stat-icon{color:var(--amber);background:rgba(231,196,123,.12)}
+.nutrient-protein .nutrient-icon,.stat-days .stat-icon{color:var(--teal);background:rgba(127,202,189,.12)}
+.nutrient-carbs .nutrient-icon,.stat-average .stat-icon{color:#c6a9ec;background:rgba(201,168,236,.12)}
+.nutrient-fat .nutrient-icon{color:var(--pink);background:rgba(223,159,189,.12)}
+.nutrient-fiber .nutrient-icon{color:#a7d69c;background:rgba(167,214,156,.12)}
+.nutrient-mineral .nutrient-icon{color:#8fcae0;background:rgba(143,202,224,.12)}
+.nutrient-vitamin .nutrient-icon{color:#e6b487;background:rgba(230,180,135,.12)}
+.nutrient-row strong{display:flex;align-items:center;gap:8px}
+.nutrient-row strong .nutrient-icon{width:24px;height:24px;flex-basis:24px;font-size:13px}
+.nutrient-chip-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.nutrient-chip{
+  min-width:0;
+  display:grid;
+  grid-template-columns:27px minmax(0,1fr);
+  align-items:center;
+  gap:4px 8px;
+  padding:9px 10px;
+  background:rgba(33,31,41,.7);
+  border:1px solid var(--line);
+  border-radius:14px;
+}
+.nutrient-chip .nutrient-icon{grid-row:span 2}
+.nutrient-chip>span:nth-child(2){color:var(--muted);font-size:11px}
+.nutrient-chip b{font-size:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.period-summary{gap:9px;margin-top:15px}
+.period-summary>.stat-tile{
+  display:grid;
+  grid-template-columns:30px minmax(0,1fr);
+  align-items:center;
+  gap:3px 8px;
+  padding:12px;
+}
+.stat-icon{
+  width:28px;
+  height:28px;
+  display:grid;
+  grid-row:span 2;
+  place-items:center;
+  border-radius:10px;
+  font-size:15px;
+}
+.period-summary .stat-tile small{font-size:10px}
+.period-summary .stat-tile strong{font-size:15px}
+.profile-person{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin:2px 0 14px;
+  padding-bottom:14px;
+  border-bottom:1px solid var(--line);
+}
+.profile-person-icon{
+  width:42px;
+  height:42px;
+  display:grid;
+  flex:0 0 42px;
+  place-items:center;
+  color:var(--rose);
+  background:var(--accent-wash);
+  border:1px solid rgba(201,168,236,.16);
+  border-radius:14px;
+  font-size:19px;
+}
+.profile-person h3{margin:0;font-size:16px}
+.profile-person p{margin:2px 0 0;color:var(--muted);font-size:12px}
+.profile-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.profile-stat{
+  min-width:0;
+  display:grid;
+  grid-template-columns:27px minmax(0,1fr);
+  align-items:center;
+  gap:5px 8px;
+  padding:12px 10px;
+  background:rgba(25,23,32,.86);
+  border:1px solid var(--line);
+  border-radius:15px;
+}
+.profile-stat-icon{grid-row:span 2;font-size:18px}
+.profile-stat>small{color:var(--muted);font-size:10px;line-height:1.3}
+.profile-stat>strong{grid-column:1/-1;font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.profile-stat-detail{grid-column:1/-1;color:var(--muted);font-size:10px;line-height:1.35}
+.profile-bmi-note,.profile-activity-note{margin:12px 2px 0;font-size:11px}
+.profile-forecast{
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  margin-top:14px;
+  padding:13px;
+  background:rgba(127,202,189,.08);
+  border:1px solid rgba(127,202,189,.22);
+  border-radius:15px;
+}
+.profile-forecast .profile-stat-icon{flex:0 0 auto;color:var(--teal);font-size:19px}
+.profile-forecast strong{font-size:13px}
+.profile-forecast p{margin:4px 0;color:var(--text);font-size:12px}
+.profile-forecast small{color:var(--muted);font-size:10px;line-height:1.4}
+.profile-form-section{
+  margin:14px 0;
+  padding:15px;
+  background:rgba(33,31,41,.52);
+  border:1px solid var(--line);
+  border-radius:17px;
+}
+.profile-form-section h3{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:14px}
+.profile-form-section h3 span{color:var(--rose)}
+.profile-form-section .form-grid{gap:10px 12px}
+.profile-bmi-preview{
+  grid-column:1/-1;
+  margin:0;
+  padding:10px 12px;
+  color:#d6e8df;
+  background:rgba(127,202,189,.08);
+  border-radius:12px;
+  font-size:12px;
+  line-height:1.45;
+}
+.food-browser-dialog[open]{
+  position:fixed;
+  inset:0;
+  width:100vw;
+  height:100vh;
+  height:100dvh;
+  min-height:100vh;
+  min-height:100dvh;
+  max-width:none;
+  max-height:none;
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  margin:0;
+  padding:calc(16px + env(safe-area-inset-top)) max(16px,calc((100vw - 1080px)/2)) calc(14px + env(safe-area-inset-bottom));
+  overflow:hidden;
+  background:var(--bg);
+  border:0;
+  border-radius:0;
+  transform:none;
+}
+.food-browser-header{width:min(100%,1080px);flex:none;display:grid;gap:12px;margin:0 auto}
+.food-browser-header .dialog-head{min-height:44px}
+.food-browser-header .dialog-head h2{margin:0;font-size:20px}
+.food-browser-header>label{margin:0}
+.food-browser-header .picker-actions{justify-content:flex-start;gap:8px}
+.food-browser-header .picker-actions .button{min-height:42px}
+.food-category-filters{
+  display:flex;
+  gap:7px;
+  overflow-x:auto;
+  padding:2px 0 8px;
+  scrollbar-width:thin;
+  overscroll-behavior-x:contain;
+}
+.food-category-filter{
+  min-height:38px;
+  flex:0 0 auto;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  padding:7px 11px;
+  color:var(--muted);
+  background:rgba(33,31,41,.8);
+  border:1px solid var(--line);
+  border-radius:20px;
+  font-size:12px;
+}
+.food-category-filter>span{font-size:15px}
+.food-category-filter small{color:inherit;font-size:10px;opacity:.75}
+.food-category-filter.selected{color:var(--rose);background:var(--accent-wash);border-color:rgba(201,168,236,.4)}
+.food-browser-results{
+  width:min(100%,1080px);
+  min-height:0;
+  flex:1 1 auto;
+  display:grid;
+  align-content:start;
+  gap:17px;
+  overflow-x:hidden;
+  overflow-y:auto;
+  margin:10px auto 0;
+  padding:0 2px calc(24px + env(safe-area-inset-bottom));
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.food-category-section{display:grid;gap:8px}
+.food-category-section h3{display:flex;align-items:center;gap:8px;margin:0 2px 2px;font-size:14px}
+.food-category-section h3>span{font-size:19px}
+.food-category-section h3>small{margin-left:auto;color:var(--muted);font-size:11px;font-weight:500}
+.food-browser-item,.food-library-item{align-items:center;gap:10px}
+.food-icon{
+  width:42px;
+  height:42px;
+  display:grid;
+  flex:0 0 42px;
+  place-items:center;
+  background:rgba(201,168,236,.09);
+  border:1px solid rgba(201,168,236,.12);
+  border-radius:14px;
+  font-size:20px;
+}
+.food-actions{display:flex;align-items:center;gap:2px;flex:0 0 auto}
+.food-actions .text-button{min-width:42px;padding:7px}
+.food-browser-item .entry-body small,.food-library-item .entry-body small{overflow-wrap:anywhere}
+.food-library-item{margin-top:7px}
+@media(max-width:600px){
+  .calendar-panel{margin:0 0 19px;padding:12px 12px 10px;border-radius:19px}
+  .calendar-panel-heading{gap:5px}
+  .calendar-selected-date .eyebrow{font-size:13px}
+  .calendar-nav,.calendar-picker{flex-basis:38px;width:38px;height:38px}
+  .calendar-picker input{min-height:38px}
+  .calendar-range{margin-top:8px}
+  .day-strip{gap:1px}
+  .day-chip{min-height:50px;border-radius:13px}
+  .profile-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .nutrient-chip-list{grid-template-columns:1fr}
+  .food-browser-dialog[open]{padding-left:16px;padding-right:16px}
+  .food-browser-header{gap:10px}
+  .food-browser-results{gap:15px}
+  .food-browser-item,.food-library-item{gap:7px;padding:11px 9px}
+  .food-icon{width:36px;height:36px;flex-basis:36px;border-radius:12px;font-size:18px}
+  .food-actions{gap:0}
+  .food-actions .text-button{min-width:38px;padding:5px}
+  .food-actions .remove{min-width:38px}
+}
+@media(max-width:390px){
+  .calendar-panel-heading{display:grid;grid-template-columns:1fr;gap:8px}
+  .calendar-toolbar{justify-content:space-between}
+  .calendar-range{margin-top:7px}
+  .food-browser-dialog[open]{padding-left:12px;padding-right:12px}
+  .food-browser-item .entry-body strong,.food-library-item .entry-body strong{font-size:13px}
+  .food-actions .text-button{font-size:11px}
+}

@@ -2,11 +2,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   dailyCalorieTarget,
+  projectWeightGoal,
+  bodyMassIndex,
   clinicalBmrEstimate,
   analyzeNutrients,
   openFoodFactsNutrients,
   openFoodFactsEnergy,
   walkingCalories,
+  walkingSessionEstimate,
   walkingActivitySummary,
   labRangeStatus,
   ageFromDateOfBirth,
@@ -70,6 +73,32 @@ test("age is derived from a valid birth date and respects whether the birthday h
   assert.equal(ageFromDateOfBirth("2000-06-15", "2026-06-15"), 26);
   assert.equal(ageFromDateOfBirth("2027-01-01", "2026-06-15"), null);
   assert.equal(ageFromDateOfBirth("2000-02-30", "2026-06-15"), null);
+});
+
+test("BMI is calculated from profile measurements and adult ranges are not applied to minors", () => {
+  assert.deepEqual(bodyMassIndex(70, 170, 30), {
+    value: 24.2,
+    category: "Within adult reference range"
+  });
+  assert.deepEqual(bodyMassIndex(53.44, 170, 30), {
+    value: 18.5,
+    category: "Below adult reference range"
+  });
+  assert.deepEqual(bodyMassIndex(70, 170, 17), { value: 24.2, category: null });
+  assert.deepEqual(bodyMassIndex(70, 0, 30), { value: null, category: null });
+});
+
+test("weight-goal projection updates from a transparent energy deficit and rejects invalid goals", () => {
+  const profile = { plan: "lose", age: 30, weight: 80, target: 70 };
+  assert.deepEqual(projectWeightGoal(profile, 2200, 1980, "2026-01-01"), {
+    date: "2026-12-17",
+    days: 350,
+    weeklyLossKg: 0.2
+  });
+  assert.equal(projectWeightGoal({ ...profile, age: 17 }, 2200, 1980, "2026-01-01"), null);
+  assert.equal(projectWeightGoal({ ...profile, plan: "manual" }, 2200, 1980, "2026-01-01"), null);
+  assert.equal(projectWeightGoal({ ...profile, target: 85 }, 2200, 1980, "2026-01-01"), null);
+  assert.equal(projectWeightGoal(profile, 1900, 1980, "2026-01-01"), null);
 });
 
 test("product barcode extraction accepts verified GTINs and GS1 digital-link QR content", () => {
@@ -153,6 +182,23 @@ test("walking calorie estimate is net of resting energy and validates input", ()
   assert.ok(net < gross);
   assert.throws(() => walkingCalories(0, 5, 60, 0), RangeError);
   assert.throws(() => walkingCalories(70, 5, 60, -1), RangeError);
+});
+
+test("walk session defaults duration and uses a small editable urban slope", () => {
+  assert.deepEqual(walkingSessionEstimate(2, "", 0.5), {
+    durationMinutes: 24,
+    durationEstimated: true,
+    slopePercent: 0.5,
+    elevationGainMeters: 10
+  });
+  assert.deepEqual(walkingSessionEstimate(2, 30, 0), {
+    durationMinutes: 30,
+    durationEstimated: false,
+    slopePercent: 0,
+    elevationGainMeters: 0
+  });
+  assert.throws(() => walkingSessionEstimate(0, "", 0.5), RangeError);
+  assert.throws(() => walkingSessionEstimate(2, 30, -1), RangeError);
 });
 
 test("activity summary reports only recorded walks without classifying the person", () => {
@@ -294,7 +340,7 @@ test("medical report includes recorded nutrition, provenance fields and dated re
       { date: "2026-03-01", meal: "Lunch", name: "Recipe", grams: 180, calories: 300, protein: 20, carbs: 30, fat: 10, fiber: 5 },
       { date: "2026-02-28", meal: "Breakfast", name: "Old food", grams: 50, calories: 100 }
     ],
-    walks: [{ date: "2026-03-01", distance: 2, duration: 30, calories: 120 }],
+    walks: [{ date: "2026-03-01", distance: 2, duration: 30, durationEstimated: true, slope: 0.5, elevation: 10, calories: 120 }],
     weights: [{ date: "2026-03-01", weight: 69.5 }],
     meds: [{ id: "med-1", name: "Supplement", dosage: "1 tablet", frequency: "Daily" }],
     intakes: [{ date: "2026-03-01", id: "med-1", taken: true }],
@@ -304,12 +350,18 @@ test("medical report includes recorded nutrition, provenance fields and dated re
   };
   const report = buildMedicalReport(state, "2026-03-01", "2026-03-07", {
     goalMode: "maintain", goal: 2100, bmr: 1400, tdee: 2100, formula: "Mifflin–St Jeor",
-    referenceProfile: "Female Mifflin coefficient", monthsOnHormones: 12
+    referenceProfile: "Female Mifflin coefficient", monthsOnHormones: 12,
+    bmi: { value: 24.2, category: "Within adult reference range" },
+    projection: { date: "2026-03-20" }
   }, "2026-03-07T12:00:00.000Z");
   assert.equal(report.fromDate, "2026-03-01");
   assert.equal(report.generatedAt, "2026-03-07T12:00:00.000Z");
   assert.match(report.sections[0].lines.join("\n"), /Hormone therapy: true/);
   assert.match(report.sections[0].lines.join("\n"), /Diet pattern: vegan · Blood group: O\+ · Allergies \(self-reported\): Peanuts/);
+  assert.match(report.sections[0].lines.join("\n"), /BMI: 24\.2 · Within adult reference range/);
+  assert.match(report.sections[0].lines.join("\n"), /Estimated target date: 2026-03-20/);
+  assert.match(report.sections.find(section => section.title === "Walking and activity").lines.join("\n"), /0\.5 % slope · 10 m elevation/);
+  assert.match(report.sections.find(section => section.title === "Walking and activity").lines.join("\n"), /30 min \(estimated\)/);
   const diaryLines = report.sections.find(section => section.title === "Food diary").lines.join("\n");
   assert.match(diaryLines, /Recorded totals \(known values only\): Energy: 300 kcal/);
   assert.match(diaryLines, /Recipe/);
