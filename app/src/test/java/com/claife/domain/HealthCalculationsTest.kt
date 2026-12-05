@@ -22,7 +22,9 @@ class HealthCalculationsTest {
 
     @Test
     fun recentWalkingContributesToEstimateButDoesNotClassifyUnobservedActivity() {
-        val profile = UserProfileEntity(weightKg = 70.0, heightCm = 170.0, age = 30)
+        val profile = UserProfileEntity(
+            weightKg = 70.0, heightCm = 170.0, age = 30, targetWeightKg = 70.0
+        )
         val sedentary = HealthCalculations.energySummary(profile, emptyList())
         val active = HealthCalculations.energySummary(
             profile,
@@ -42,7 +44,9 @@ class HealthCalculationsTest {
         assertEquals(tdee - (tdee * 0.1).roundToInt().coerceAtMost(500), lossGoal)
         val maintenanceGoal = HealthCalculations.calorieGoal(profile, active)
         assertEquals(tdee, maintenanceGoal)
-        val updatedWeightGoal = HealthCalculations.calorieGoal(profile.copy(weightKg = 80.0), active)
+        val updatedWeightGoal = HealthCalculations.calorieGoal(
+            profile.copy(weightKg = 80.0, targetWeightKg = 80.0), active
+        )
         assertTrue(updatedWeightGoal!! > maintenanceGoal!!)
         assertEquals(null, HealthCalculations.calorieGoal(profile.copy(age = 17, targetWeightKg = 60.0), active))
     }

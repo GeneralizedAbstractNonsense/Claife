@@ -79,11 +79,11 @@ abstract class ClaifeDatabase : RoomDatabase() {
                 )
                 database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_CycleEntryEntity_date` ON `CycleEntryEntity` (`date`)")
             }
+        }
 
-            private val MIGRATION_4_5 = object : Migration(4, 5) {
-                override fun migrate(database: SupportSQLiteDatabase) {
-                    database.execSQL("ALTER TABLE UserProfileEntity ADD COLUMN dateOfBirth TEXT DEFAULT NULL")
-                }
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE UserProfileEntity ADD COLUMN dateOfBirth TEXT DEFAULT NULL")
             }
         }
 
