@@ -9,7 +9,11 @@ const {
   walkingCalories,
   walkingActivitySummary,
   labRangeStatus,
+  ageFromDateOfBirth,
+  isValidGtin,
+  extractProductGtin,
   cycleStatistics,
+  menstruationPrediction,
   fullBackup,
   isValidDateKey,
   upsertWeightEntry,
@@ -57,6 +61,21 @@ test("BMR estimate requires an explicit adult equation coefficient; body-fat equ
   assert.equal(withBodyFat.bmr, 1504);
   assert.equal(withBodyFat.formula, "Katch–McArdle");
   assert.equal(clinicalBmrEstimate({ age: 30, weight: 70, sex: "", bodyFatPercent: 25 }).bmr, 1504);
+});
+
+test("age is derived from a valid birth date and respects whether the birthday has passed", () => {
+  assert.equal(ageFromDateOfBirth("2000-06-15", "2026-06-14"), 25);
+  assert.equal(ageFromDateOfBirth("2000-06-15", "2026-06-15"), 26);
+  assert.equal(ageFromDateOfBirth("2027-01-01", "2026-06-15"), null);
+  assert.equal(ageFromDateOfBirth("2000-02-30", "2026-06-15"), null);
+});
+
+test("product barcode extraction accepts verified GTINs and GS1 digital-link QR content", () => {
+  assert.equal(isValidGtin("4006381333931"), true);
+  assert.equal(isValidGtin("4006381333932"), false);
+  assert.equal(extractProductGtin("036000291452"), "036000291452");
+  assert.equal(extractProductGtin("https://id.gs1.org/01/09506000134352?17=250101"), "09506000134352");
+  assert.equal(extractProductGtin("not a product identifier"), null);
 });
 
 test("nutrient analysis tracks data completeness and preserves explicit zero values", () => {
@@ -180,6 +199,24 @@ test("cycle median uses recent recorded intervals and ignores duplicate start da
   assert.equal(result.cycleIntervalsRecorded, 2);
   assert.equal(result.medianCycleDays, 28);
   assert.equal(result.currentCycleDay, 4);
+});
+
+test("period estimates require three recent recorded starts and expose their variability", () => {
+  const entries = [
+    { date: "2026-01-01", periodStarted: true },
+    { date: "2026-01-29", periodStarted: true },
+    { date: "2026-02-26", periodStarted: true },
+    { date: "2026-03-26", periodStarted: true }
+  ];
+  assert.deepEqual(menstruationPrediction(entries.slice(0, 2), "2026-02-01"), {
+    status: "insufficient", intervalsRecorded: 1
+  });
+  assert.deepEqual(menstruationPrediction(entries, "2026-03-01"), {
+    status: "estimate", intervalsRecorded: 2, lastStart: "2026-02-26",
+    earliest: "2026-03-26", expected: "2026-03-26", latest: "2026-03-26"
+  });
+  assert.equal(menstruationPrediction(entries, "2026-04-30").status, "window-passed");
+  assert.equal(menstruationPrediction(entries, "2026-07-01").status, "stale");
 });
 
 test("full backup contains unfiltered history and independent copies of every data collection", () => {

@@ -21,6 +21,8 @@ test("offline shell loads domain logic before the app and caches both scripts", 
   assert.match(serviceWorker, /"\.\/app\.js"/);
   assert.match(serviceWorker, /"\.\/icon-192\.png"/);
   assert.match(serviceWorker, /"\.\/apple-touch-icon\.png"/);
+  assert.match(serviceWorker, /claife-web-v7/);
+  assert.match(serviceWorker, /event\.request\.mode === "navigate"/);
 });
 
 test("PWA manifest has Chromium icon sizes and Apple touch icon metadata", () => {
@@ -38,4 +40,30 @@ test("cycle tracking is a dedicated tab and food scan remains in the food picker
   const picker = html.match(/<dialog id="food-picker-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
   assert.match(picker, /id="scan-barcode"/);
   assert.match(html, /id="health-profile-fields"/);
+});
+
+test("profile captures date of birth instead of asking for age", () => {
+  assert.match(html, /name="dateOfBirth" type="date"/);
+  assert.doesNotMatch(html, /name="age"/);
+  assert.match(app, /ageFromDateOfBirth\(dateOfBirth, today\)/);
+});
+
+test("barcode entry has an offline manual fallback and stores the scanned identifier", () => {
+  assert.match(html, /name="barcode" type="hidden"/);
+  assert.match(app, /extractProductGtin\(barcode\)/);
+  assert.match(app, /prepareManualFoodFromBarcode\(productCode/);
+  assert.match(app, /Open Food Facts/);
+});
+
+test("period language and prediction are shown with a limitation notice", () => {
+  assert.match(html, />Period<\/button>/);
+  assert.match(app, /Estimated next period window/);
+  assert.match(app, /not a diagnosis or contraception advice/);
+});
+
+test("desktop layouts use a responsive grid while keeping the mobile layout vertically stacked", () => {
+  const styles = fs.readFileSync("web/ux.css", "utf8");
+  assert.match(styles, /@media\(min-width:1000px\)/);
+  assert.match(styles, /\.view\.active\{display:grid/);
+  assert.match(styles, /@media\(max-width:600px\)/);
 });

@@ -1,13 +1,14 @@
 const KEY = "claife-v1";
 const {
   NUTRIENTS, MICRONUTRIENTS, analyzeNutrients, openFoodFactsNutrients, openFoodFactsEnergy,
-  clinicalBmrEstimate, walkingCalories, walkingActivitySummary,
-  labRangeStatus, dailyCalorieTarget, cycleStatistics, fullBackup, isValidDateKey, upsertWeightEntry, buildMedicalReport
+  ageFromDateOfBirth, extractProductGtin, clinicalBmrEstimate, walkingCalories, walkingActivitySummary,
+  labRangeStatus, dailyCalorieTarget, cycleStatistics, menstruationPrediction, fullBackup, isValidDateKey, upsertWeightEntry, buildMedicalReport
 } = window.ClaifeDomain;
 const dateKey = (date = new Date()) => {
   const y = date.getFullYear(), m = String(date.getMonth() + 1).padStart(2, "0"), d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 };
+const today = dateKey();
 const COMMON_ALLERGENS = [
   "Gluten-containing cereals", "Crustaceans", "Eggs", "Fish", "Peanuts", "Soybeans", "Milk",
   "Tree nuts", "Celery", "Mustard", "Sesame", "Sulphites", "Lupin", "Molluscs"
@@ -28,9 +29,8 @@ const ALLERGEN_TERMS = {
   Lupin: ["lupin"],
   Molluscs: ["mollusc", "mollusk", "clam", "mussel", "oyster", "squid"]
 };
-const today = dateKey();
 const defaultProfile = () => ({
-  name: "", age: 30, sex: "", height: 165, weight: 70, target: 65, plan: "maintain", limit: 1800,
+  name: "", dateOfBirth: "", age: null, sex: "", height: 165, weight: 70, target: 65, plan: "maintain", limit: 1800,
   onboardingComplete: false, biologicalSelection: "", isTrans: false, isOnHormones: false,
   hormoneType: "", hormoneRegimen: "", hormoneDosage: "", hormoneStartDate: "", monthsAtTargetHormone: 0,
   hormoneLevelsAtTarget: false, intersexProfileType: "condition", intersexCondition: "", customIntersexCondition: "",
@@ -52,6 +52,15 @@ try {
 } catch {
   db = fresh();
 }
+function profileWithCurrentAge(profile, asOfDate = today) {
+  const age = profile.dateOfBirth
+    ? ageFromDateOfBirth(profile.dateOfBirth, asOfDate)
+    : profile.age == null || profile.age === "" || !Number.isFinite(Number(profile.age))
+      ? null
+      : Number(profile.age);
+  return { ...profile, age };
+}
+db.profile = profileWithCurrentAge(db.profile);
 function toLocalDateTime(epochMillis) {
   const date = new Date(epochMillis);
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -133,8 +142,8 @@ let expandingDays = false;
 let barcodeStream = null;
 let onboardingStep = 0;
 let onboardingDraft = { ...defaultProfile(), ...db.profile };
-function energy(day = selectedDay()) {
-  const p = db.profile;
+function energy(day = selectedDay(), profile = db.profile) {
+  const p = profileWithCurrentAge(profile);
   const clinical = clinicalEstimate(p);
   const bmr = clinical.bmr;
   const selectedDate = new Date(`${day}T12:00:00`).getTime();
@@ -158,12 +167,13 @@ function monthsOnHormones(profile) {
   return Math.max(0, (new Date().getFullYear() - start.getFullYear()) * 12 + new Date().getMonth() - start.getMonth());
 }
 function clinicalEstimate(profile) {
-  const estimate = clinicalBmrEstimate(profile);
-  const months = monthsOnHormones(profile);
+  const currentProfile = profileWithCurrentAge(profile);
+  const estimate = clinicalBmrEstimate(currentProfile);
+  const months = monthsOnHormones(currentProfile);
   const referenceProfile = estimate.formula === "Katch–McArdle"
     ? "Body-fat equation (no sex coefficient)"
-    : profile.sex === "female" ? "Female Mifflin coefficient"
-      : profile.sex === "male" ? "Male Mifflin coefficient" : "Not selected";
+    : currentProfile.sex === "female" ? "Female Mifflin coefficient"
+      : currentProfile.sex === "male" ? "Male Mifflin coefficient" : "Not selected";
   return { ...estimate, referenceProfile, months };
 }
 function walkCalories(weight, distance, duration, elevation) {
@@ -399,15 +409,24 @@ function renderCycleTracker() {
     return;
   }
   const statistics = cycleStatistics(db.cycleEntries, today);
+  const prediction = menstruationPrediction(db.cycleEntries, today);
   const starts = db.cycleEntries.filter(item => item.periodStarted && item.date <= today).map(item => item.date).sort();
   const latestStart = starts.at(-1);
+  const formatDate = value => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
+  const predictionSummary = prediction.status === "estimate"
+    ? `Estimated next period window: ${formatDate(prediction.earliest)}–${formatDate(prediction.latest)} (typical date ${formatDate(prediction.expected)}).`
+    : prediction.status === "window-passed"
+      ? `No period start has been logged in the estimated window (${formatDate(prediction.earliest)}–${formatDate(prediction.latest)}). Dates are only a rough estimate.`
+      : prediction.status === "stale"
+        ? "No estimate shown: the most recent period record is over 90 days old."
+        : "Record three period start dates before a personal date estimate is available.";
   const intervalSummary = statistics.medianCycleDays === null
-    ? "Log at least two period start dates to see your recorded cycle interval."
+    ? "Log period start dates to see your recorded interval."
     : statistics.cycleIntervalsRecorded > 1
       ? `Median interval ${statistics.medianCycleDays} days (${statistics.shortestRecentCycleDays}–${statistics.longestRecentCycleDays} days across recent records).`
       : `One recorded interval: ${statistics.medianCycleDays} days.`;
   $("#home-cycle-summary").textContent = latestStart
-    ? `Last recorded start ${latestStart}. ${intervalSummary}`
+    ? `Last recorded start ${formatDate(latestStart)}. ${intervalSummary} ${predictionSummary}`
     : "Log the first day of bleeding to start your personal history.";
   const entry = db.cycleEntries.find(item => item.date === selectedDay()) || {};
   const symptoms = new Set(String(entry.symptoms || "").split("|").filter(Boolean));
@@ -418,11 +437,11 @@ function renderCycleTracker() {
   ).join("");
   root.innerHTML = `<form id="cycle-entry-form" class="cycle-entry-form">
     <p class="muted">For ${safe(selectedDay())}. Log only what you notice; skipped dates are not treated as symptom-free.</p>
-    <section class="cycle-statistics" aria-label="Cycle history summary" aria-live="polite">
+    <section class="cycle-statistics" aria-label="Period history summary" aria-live="polite">
       <div><small>Recorded starts</small><strong>${statistics.startsRecorded}</strong></div>
-      <div><small>Median cycle interval</small><strong>${statistics.medianCycleDays === null ? "—" : `${statistics.medianCycleDays} days`}</strong></div>
+      <div><small>Median period interval</small><strong>${statistics.medianCycleDays === null ? "—" : `${statistics.medianCycleDays} days`}</strong></div>
       <div><small>Last complete period length</small><strong>${statistics.completedBleedingDays === null ? "—" : `${statistics.completedBleedingDays} days`}</strong></div>
-      <p class="muted">These are calculations from dates you recorded, not a medical assessment or a prediction.</p>
+      <div class="period-prediction" role="status"><strong>${prediction.status === "estimate" ? "Estimated next period" : "Period estimate"}</strong><p>${safe(predictionSummary)}</p><small>Estimates use only your recorded start dates. They can be inaccurate and are not a diagnosis or contraception advice.</small></div>
     </section>
     <div class="form-grid">
       <label>Bleeding<select name="flowLevel">
@@ -468,13 +487,13 @@ function renderCycleTracker() {
     };
     db.cycleEntries = [...db.cycleEntries.filter(item => item.date !== saved.date), saved];
     persist();
-    toast("Cycle entry saved on this device.");
+    toast("Period entry saved on this device.");
   });
   root.querySelector("#delete-cycle-entry")?.addEventListener("click", () => {
-    if (!window.confirm(`Delete the cycle entry for ${selectedDay()}?`)) return;
+    if (!window.confirm(`Delete the period entry for ${selectedDay()}?`)) return;
     db.cycleEntries = db.cycleEntries.filter(item => item.date !== selectedDay());
     persist();
-    toast("Cycle entry deleted.");
+    toast("Period entry deleted.");
   });
   $("#cycle-history").innerHTML = history.length
     ? `<details class="card cycle-history"><summary>View all ${history.length} logged days</summary><div class="stack">${historyMarkup}</div></details>`
@@ -580,7 +599,8 @@ function renderOnboarding() {
   if (onboardingStep === 0) {
     fields.innerHTML = `<p class="muted">A few basics help personalise your daily estimates.</p>
       <label>Your name (optional)<input data-onboard="name" value="${safe(onboardingDraft.name)}"></label>
-      <label>Age<input data-onboard="age" type="number" min="13" max="120" value="${safe(onboardingDraft.age)}" required></label>
+      <label>Date of birth<input data-onboard="dateOfBirth" type="date" max="${today}" value="${safe(onboardingDraft.dateOfBirth || "")}" required></label>
+      <p class="muted">Age is calculated from this date on your device. Energy equations are only used for adults.</p>
       <label>Optional equation coefficient<select data-onboard="sex"><option value="">Not selected</option><option value="female">Female Mifflin coefficient</option><option value="male">Male Mifflin coefficient</option><option value="other">Other / no estimate</option></select></label>
       <label>Height (cm)<input data-onboard="height" type="number" min="100" step="any" value="${safe(onboardingDraft.height)}" required></label>
       <label>Current weight (kg)<input data-onboard="weight" type="number" min="25" step="any" value="${safe(onboardingDraft.weight)}" required></label>`;
@@ -594,6 +614,9 @@ function renderOnboarding() {
     const plan = fields.querySelector('[data-onboard="plan"]');
     plan.value = normalizedGoalMode(onboardingDraft);
     plan.addEventListener("change", () => syncGoalControls(fields, plan.value));
+    fields.addEventListener("input", event => {
+      if (["target", "limit"].includes(event.target.dataset.onboard)) syncGoalControls(fields, plan.value);
+    });
     syncGoalControls(fields, plan.value);
   } else {
     fields.innerHTML = `<p class="muted">Optional estimate settings. You can leave the defaults and update them later.</p><div id="onboarding-clinical"></div>`;
@@ -647,14 +670,40 @@ function syncGoalControls(container, mode) {
   }
   if (help) {
     const profileInputs = container === $("#profile-form")
-      ? { age: Number(container.elements.age.value), sex: container.elements.sex.value, height: Number(container.elements.height.value), weight: Number(container.elements.weight.value), bodyFatPercent: db.profile.bodyFatPercent }
-      : onboardingDraft;
-    const canEstimate = clinicalBmrEstimate(profileInputs).bmr != null;
-    help.textContent = mode === "maintain"
-      ? canEstimate ? "Uses a simplified maintenance estimate when enough adult profile data is available; otherwise no automatic target is shown." : "An automatic estimate is not available with the current profile. Choose a manual target if appropriate, or update your optional estimate inputs."
-      : mode === "lose"
-        ? "Uses an approximate deficit only when an adult estimate is available. It is not a prescription; weight-loss targets are not estimated for people under 18."
-        : "Uses only the value you enter. This is not a recommendation; discuss an appropriate target with a qualified professional.";
+      ? {
+          ...db.profile,
+          dateOfBirth: container.elements.dateOfBirth.value,
+          age: ageFromDateOfBirth(container.elements.dateOfBirth.value, today),
+          sex: container.elements.sex.value,
+          height: Number(container.elements.height.value),
+          weight: Number(container.elements.weight.value),
+          target: Number(container.elements.target.value),
+          limit: Number(container.elements.limit.value),
+          plan: mode
+        }
+      : {
+          ...onboardingDraft,
+          age: ageFromDateOfBirth(container.querySelector('[data-onboard="dateOfBirth"]')?.value || onboardingDraft.dateOfBirth, today),
+          sex: container.querySelector('[data-onboard="sex"]')?.value || onboardingDraft.sex,
+          height: Number(container.querySelector('[data-onboard="height"]')?.value ?? onboardingDraft.height),
+          weight: Number(weightInput?.value ?? onboardingDraft.weight),
+          target: Number(targetInput?.value ?? onboardingDraft.target),
+          limit: Number(limitInput?.value ?? onboardingDraft.limit),
+          plan: mode
+        };
+    if (mode === "manual") {
+      const manualTarget = Number(profileInputs.limit);
+      help.textContent = Number.isFinite(manualTarget) && manualTarget > 0
+        ? `Manual target: ${Math.round(manualTarget)} kcal/day. This is not a recommendation.`
+        : "Enter a positive calorie target. This is not a recommendation.";
+      return;
+    }
+    const preview = energy(today, profileInputs);
+    if (preview.goal == null) {
+      help.textContent = "This goal cannot be estimated with the current profile. Add a valid date of birth and, if appropriate, an equation coefficient or body-fat percentage; otherwise choose a manual target.";
+    } else {
+      help.textContent = `${mode === "maintain" ? "Maintenance" : "Weight-loss"} estimate: ${preview.goal} kcal/day. Changing this goal updates the daily target; this is a planning estimate, not a medical prescription.`;
+    }
   }
 }
 function normalizeImportedBackup(backup) {
@@ -671,11 +720,17 @@ function normalizeImportedBackup(backup) {
   const optionalNumber = value => value == null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
   const sourceProfile = backup.profile && typeof backup.profile === "object" ? backup.profile : {};
   const clinical = backup.clinicalProfile && typeof backup.clinicalProfile === "object" ? backup.clinicalProfile : {};
+  const dateOfBirth = isValidDateKey(sourceProfile.dateOfBirth) && sourceProfile.dateOfBirth <= today
+    ? sourceProfile.dateOfBirth
+    : "";
   imported.profile = {
     ...defaultProfile(),
     ...sourceProfile,
     name: sourceProfile.name ?? sourceProfile.displayName ?? "",
-    age: sourceProfile.age ?? defaultProfile().age,
+    dateOfBirth,
+    age: dateOfBirth
+      ? ageFromDateOfBirth(dateOfBirth, today)
+      : sourceProfile.age ?? defaultProfile().age,
     height: sourceProfile.height ?? sourceProfile.heightCm ?? defaultProfile().height,
     weight: sourceProfile.weight ?? sourceProfile.weightKg ?? defaultProfile().weight,
     target: sourceProfile.target ?? sourceProfile.targetWeightKg ?? defaultProfile().target,
@@ -856,7 +911,8 @@ $("#open-cycle-tab").addEventListener("click", () => activateTab("cycle"));
 document.querySelectorAll("[data-open]").forEach(button => button.addEventListener("click", () => {
   if (button.dataset.open === "profile-dialog") {
     const f = $("#profile-form");
-    for (const [k, v] of Object.entries({ name: db.profile.name || "", age: db.profile.age, sex: db.profile.sex, height: db.profile.height, weight: db.profile.weight, target: db.profile.target, plan: normalizedGoalMode(db.profile), limit: db.profile.limit })) f.elements[k].value = v;
+    for (const [k, v] of Object.entries({ name: db.profile.name || "", dateOfBirth: db.profile.dateOfBirth || "", sex: db.profile.sex, height: db.profile.height, weight: db.profile.weight, target: db.profile.target, plan: normalizedGoalMode(db.profile), limit: db.profile.limit })) f.elements[k].value = v ?? "";
+    f.elements.dateOfBirth.max = today;
     syncGoalControls(f, f.elements.plan.value);
   }
   if (button.dataset.open === "blood-test-dialog") {
@@ -867,6 +923,11 @@ document.querySelectorAll("[data-open]").forEach(button => button.addEventListen
   openDialog(button.dataset.open);
 }));
 $("#profile-form").elements.plan.addEventListener("change", event => syncGoalControls($("#profile-form"), event.target.value));
+$("#profile-form").addEventListener("input", event => {
+  if (["dateOfBirth", "sex", "height", "weight", "target", "limit"].includes(event.target.name)) {
+    syncGoalControls($("#profile-form"), $("#profile-form").elements.plan.value);
+  }
+});
 document.querySelectorAll(".dialog-close").forEach(button => button.addEventListener("click", () => button.closest("dialog").close()));
 $("#menu-button").addEventListener("click", () => { $("#drawer").classList.add("open"); $("#scrim").classList.add("open"); });
 $("#close-drawer").addEventListener("click", closeDrawer);
@@ -935,7 +996,8 @@ $("#scan-barcode").addEventListener("click", async () => {
   }
   try {
     const supported = await BarcodeDetector.getSupportedFormats();
-    const formats = ["ean_13", "ean_8", "upc_a", "upc_e", "qr_code"].filter(format => supported.includes(format));
+    const formats = supported.filter(format => format !== "unknown");
+    if (!formats.length) throw new Error("This browser reports no supported barcode formats.");
     const detector = new BarcodeDetector({ formats });
     barcodeStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } } });
     const video = $("#barcode-video");
@@ -972,17 +1034,20 @@ function stopBarcodeScanner() {
 }
 byId("barcode-dialog").addEventListener("close", stopBarcodeScanner);
 async function importBarcodeFood(barcode) {
-  const productCode = String(barcode).match(/(?<!\d)\d{8,14}(?!\d)/)?.[0];
-  if (!productCode) { toast("No supported product barcode was found in that QR code."); return; }
+  const productCode = extractProductGtin(barcode);
+  if (!productCode) {
+    prepareManualFoodFromBarcode("", "No supported product barcode was found in that code.");
+    return;
+  }
   const existing = db.foods.find(food => food.barcode === productCode);
   if (existing) { openFoodAmount(existing); return; }
   try {
-    const response = await fetch(`https://world.openfoodfacts.org/api/v3/product/${productCode}.json?fields=product_name,nutriments,allergens_tags,ingredients_text,labels_tags`);
+    const response = await fetch(`https://world.openfoodfacts.org/api/v3/product/${encodeURIComponent(productCode)}.json?fields=product_name,nutriments,allergens_tags,ingredients_text,labels_tags`);
     if (!response.ok) throw new Error("Food lookup failed.");
     const payload = await response.json();
     const product = payload.product;
     if (!product?.product_name || typeof product.nutriments !== "object") {
-      toast("Product not found. You can create it manually.");
+      prepareManualFoodFromBarcode(productCode, "Product data was not found. Enter the package label values to save it on this device.");
       return;
     }
     const nutrition = product.nutriments;
@@ -993,7 +1058,7 @@ async function importBarcodeFood(barcode) {
       : labels.includes("en:vegetarian") ? "vegetarian" : "unknown";
     const productNutrients = openFoodFactsNutrients(nutrition);
     if (rawCalories === null && !Object.values(productNutrients).some(value => value !== null)) {
-      toast("No usable nutrition values were found. Create the food manually from its package label.");
+      prepareManualFoodFromBarcode(productCode, "No usable nutrition values were found. Enter the package label values to save it on this device.");
       return;
     }
     const food = {
@@ -1007,8 +1072,20 @@ async function importBarcodeFood(barcode) {
     openFoodAmount(food);
   } catch (error) {
     console.error("Open Food Facts product lookup failed.", error);
-    toast("Could not retrieve product data. Check your connection or enter verified label values manually.");
+    prepareManualFoodFromBarcode(productCode, "Could not look up this code. Enter the package label values; the food will be saved locally.");
   }
+}
+function prepareManualFoodFromBarcode(barcode, message) {
+  const picker = byId("food-picker-dialog");
+  const scanner = byId("barcode-dialog");
+  if (scanner.open) scanner.close();
+  if (picker.open) picker.close();
+  const form = $("#food-form");
+  form.reset();
+  form.elements.barcode.value = barcode;
+  openDialog("food-dialog");
+  form.elements.name.focus({ preventScroll: true });
+  toast(message);
 }
 function openFoodAmount(food) {
   if (food.calories != null && (!Number.isFinite(Number(food.calories)) || Number(food.calories) < 0)) {
@@ -1039,7 +1116,7 @@ $("#food-form").addEventListener("submit", e => {
   e.preventDefault(); const f = new FormData(e.currentTarget);
   const optionalNumber = value => value == null || value === "" ? null : Number(value);
   const food = {
-    id: crypto.randomUUID(), name: f.get("name").trim(), calories: optionalNumber(f.get("calories")),
+    id: crypto.randomUUID(), name: f.get("name").trim(), barcode: String(f.get("barcode") || "") || undefined, calories: optionalNumber(f.get("calories")),
     protein: optionalNumber(f.get("protein")), carbs: optionalNumber(f.get("carbs")),
     fat: optionalNumber(f.get("fat")), fiber: optionalNumber(f.get("fiber")),
     density: Number(f.get("density")), allergens: String(f.get("allergens") || "").split(",").map(value => value.trim()).filter(Boolean),
@@ -1077,7 +1154,15 @@ $("#walk-form").addEventListener("submit", e => {
 $("#profile-form").addEventListener("submit", e => {
   e.preventDefault(); const f = new FormData(e.currentTarget);
   const weight = +f.get("weight");
-  db.profile = { ...db.profile, name: f.get("name").trim(), age: +f.get("age"), sex: f.get("sex"), height: +f.get("height"), weight, target: f.get("plan") === "maintain" ? weight : Number(f.get("target") || db.profile.target), plan: f.get("plan"), limit: f.has("limit") ? +f.get("limit") : db.profile.limit };
+  const dateOfBirth = String(f.get("dateOfBirth") || "");
+  const age = ageFromDateOfBirth(dateOfBirth, today);
+  if (age == null || age < 13 || age > 120) {
+    toast("Enter a valid date of birth for ages 13–120.");
+    return;
+  }
+  if (f.get("plan") === "lose" && !(Number(f.get("target")) > 0)) { toast("Enter a valid target weight."); return; }
+  if (f.get("plan") === "manual" && !(Number(f.get("limit")) > 0)) { toast("Enter a valid daily calorie target."); return; }
+  db.profile = { ...db.profile, name: f.get("name").trim(), dateOfBirth, age, sex: f.get("sex"), height: +f.get("height"), weight, target: f.get("plan") === "maintain" ? weight : Number(f.get("target") || db.profile.target), plan: f.get("plan"), limit: f.has("limit") ? +f.get("limit") : db.profile.limit };
   byId("profile-dialog").close(); persist(); toast("Profile updated.");
 });
 $("#weight-form").addEventListener("submit", event => {
@@ -1208,6 +1293,7 @@ function captureOnboardingFields() {
     const key = field.dataset.onboard;
     onboardingDraft[key] = field.type === "number" ? Number(field.value) : field.value;
   }
+  onboardingDraft.age = ageFromDateOfBirth(onboardingDraft.dateOfBirth, today);
 }
 $("#onboarding-back").addEventListener("click", () => {
   captureOnboardingFields();
@@ -1217,7 +1303,7 @@ $("#onboarding-back").addEventListener("click", () => {
 $("#onboarding-next").addEventListener("click", () => {
   captureOnboardingFields();
   if (onboardingStep === 0 && (!(onboardingDraft.age >= 13 && onboardingDraft.age <= 120) || !(onboardingDraft.height > 0) || !(onboardingDraft.weight > 0))) {
-    toast("Check age, height and weight.");
+    toast("Check the date of birth, height and weight.");
     return;
   }
   if (onboardingStep === 1 && onboardingDraft.plan === "lose" && !(onboardingDraft.target > 0)) { toast("Enter a valid target weight."); return; }

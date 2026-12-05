@@ -31,6 +31,9 @@
 .cycle-statistics>div{display:grid;gap:5px;min-width:0}
 .cycle-statistics small{color:var(--muted);font-size:11px;line-height:1.35}
 .cycle-statistics strong{font-size:15px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cycle-statistics>.period-prediction{grid-column:1/-1;gap:6px;border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--low)}
+.period-prediction p{margin:0;font-size:13px;line-height:1.5}
+.period-prediction small{display:block}
 .cycle-statistics>p{grid-column:1/-1;margin:4px 0 0}
 .cycle-history{padding-top:16px}
 .cycle-history summary{cursor:pointer;min-height:44px;color:var(--rose);font-weight:650}
@@ -116,3 +119,20 @@ button,.button,.text-button,.icon-button,.remove{min-height:44px}
   .calendar-caption small{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+@media(min-width:1000px){
+  main{max-width:1320px;padding:34px 32px 48px}
+  .topbar{padding-left:max(32px,calc((100vw - 1256px)/2));padding-right:max(32px,calc((100vw - 1256px)/2))}
+  .view.active{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:20px;align-items:start}
+  .view.active>*{grid-column:1/-1;min-width:0}
+  #home-view>.balance{grid-column:span 7}
+  #home-view>.cycle-home-card{grid-column:span 5}
+  #home-view>.home-diary-list{grid-column:span 7}
+  #home-view>.home-nutrients-card{grid-column:span 5}
+  #home-view>.home-movement-column,#home-view>.home-reminders-column{grid-column:span 6}
+  #nutrition-view>.nutrition-macros-card,#nutrition-view>.nutrition-diet-card{grid-column:span 6}
+  #nutrition-view>.nutrition-food-column,#nutrition-view>.nutrition-recipes-column{grid-column:span 6}
+  #profile-view>.profile-estimates-card,#profile-view>.profile-clinical-card,
+  #profile-view>.profile-health-card,#profile-view>.chart{grid-column:span 6}
+  .cycle-statistics{grid-template-columns:repeat(3,minmax(0,1fr))}
+  dialog{width:min(90vw,640px);padding:28px}
+}

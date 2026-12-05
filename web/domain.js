@@ -44,6 +44,38 @@
   }
   const isValidDateKey = value => dateOrdinal(value) !== null;
 
+  function ageFromDateOfBirth(dateOfBirth, asOfDate) {
+    if (!isValidDateKey(dateOfBirth) || !isValidDateKey(asOfDate)) return null;
+    if (dateOfBirth > asOfDate) return null;
+    const [birthYear, birthMonth, birthDay] = dateOfBirth.split("-").map(Number);
+    const [year, month, day] = asOfDate.split("-").map(Number);
+    return year - birthYear - (month < birthMonth || (month === birthMonth && day < birthDay) ? 1 : 0);
+  }
+
+  function isValidGtin(value) {
+    if (!/^(?:\d{8}|\d{12}|\d{13}|\d{14})$/.test(String(value))) return false;
+    const digits = String(value).split("").map(Number);
+    const checkDigit = digits.pop();
+    const sum = digits.reverse().reduce((total, digit, index) => total + digit * (index % 2 === 0 ? 3 : 1), 0);
+    return (10 - sum % 10) % 10 === checkDigit;
+  }
+
+  function extractProductGtin(rawValue) {
+    const source = String(rawValue || "").trim();
+    if (!source) return null;
+    const candidates = [];
+    if (/^\d+$/.test(source)) candidates.push(source);
+    let decoded = source;
+    try {
+      decoded = decodeURIComponent(source);
+    } catch {
+      decoded = source;
+    }
+    for (const match of decoded.matchAll(/(?:^|[^0-9])01(\d{14})(?!\d)/g)) candidates.push(match[1]);
+    for (const match of decoded.matchAll(/(?:^|[^0-9])(\d{8}|\d{12}|\d{13}|\d{14})(?!\d)/g)) candidates.push(match[1]);
+    return candidates.find(isValidGtin) || null;
+  }
+
   function clinicalBmrEstimate(profile) {
     const weight = Number(profile.weight), age = Number(profile.age), height = Number(profile.height);
     if (!(Number.isFinite(weight) && weight > 0 && age >= 18 && Number.isFinite(age))) {
@@ -238,6 +270,43 @@
     };
   }
 
+  function menstruationPrediction(entries, asOfDate) {
+    if (!Array.isArray(entries) || !isValidDateKey(asOfDate)) {
+      throw new TypeError("Menstruation predictions need period records and a valid reference date.");
+    }
+    const asOf = dateOrdinal(asOfDate);
+    const starts = [...new Set(entries
+      .filter(entry => entry.periodStarted && isValidDateKey(entry.date) && entry.date <= asOfDate)
+      .map(entry => entry.date))].sort();
+    const intervals = starts.slice(1).map((date, index) =>
+      Math.round((dateOrdinal(date) - dateOrdinal(starts[index])) / DAY_MS)
+    ).filter(days => days > 0);
+    if (intervals.length < 2) return { status: "insufficient", intervalsRecorded: intervals.length };
+
+    const lastStart = starts.at(-1);
+    if ((asOf - dateOrdinal(lastStart)) / DAY_MS > 90) {
+      return { status: "stale", intervalsRecorded: intervals.length, lastStart };
+    }
+    const recent = intervals.slice(-6);
+    const typicalInterval = median(recent);
+    const earliestStart = dateOrdinal(lastStart) + Math.min(...recent) * DAY_MS;
+    const latestStart = dateOrdinal(lastStart) + Math.max(...recent) * DAY_MS;
+    if (latestStart < asOf) {
+      return {
+        status: "window-passed", intervalsRecorded: recent.length, lastStart,
+        earliest: new Date(earliestStart).toISOString().slice(0, 10),
+        expected: new Date(dateOrdinal(lastStart) + typicalInterval * DAY_MS).toISOString().slice(0, 10),
+        latest: new Date(latestStart).toISOString().slice(0, 10)
+      };
+    }
+    return {
+      status: "estimate", intervalsRecorded: recent.length, lastStart,
+      earliest: new Date(earliestStart).toISOString().slice(0, 10),
+      expected: new Date(dateOrdinal(lastStart) + typicalInterval * DAY_MS).toISOString().slice(0, 10),
+      latest: new Date(latestStart).toISOString().slice(0, 10)
+    };
+  }
+
   function fullBackup(state, exportedAt = new Date().toISOString()) {
     const copy = value => JSON.parse(JSON.stringify(value));
     return {
@@ -341,7 +410,7 @@
         })
       },
       {
-        title: "Cycle records",
+        title: "Period records",
         lines: list("cycleEntries").filter(item => inRange(item.date)).sort((a, b) => a.date.localeCompare(b.date)).map(item =>
           `${item.date} · Bleeding: ${item.flowLevel || "Not recorded"} · Start: ${Boolean(item.periodStarted)} · End: ${Boolean(item.periodEnded)} · Pain: ${item.painLevel == null ? "Not recorded" : `${item.painLevel}/10`}${item.symptoms ? ` · Symptoms: ${item.symptoms.split("|").join(", ")}` : ""}${item.note ? ` · Note: ${item.note}` : ""}`
         )
@@ -365,8 +434,9 @@
 
   const api = Object.freeze({
     NUTRIENTS, MICRONUTRIENTS, analyzeNutrients, openFoodFactsNutrients, openFoodFactsEnergy,
-    clinicalBmrEstimate, walkingCalories, walkingActivitySummary,
-    labRangeStatus, dailyCalorieTarget, cycleStatistics, fullBackup, isValidDateKey, upsertWeightEntry, buildMedicalReport
+    ageFromDateOfBirth, isValidGtin, extractProductGtin, clinicalBmrEstimate, walkingCalories, walkingActivitySummary,
+    labRangeStatus, dailyCalorieTarget, cycleStatistics, menstruationPrediction, fullBackup, isValidDateKey,
+    upsertWeightEntry, buildMedicalReport
   });
   globalThis.ClaifeDomain = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
