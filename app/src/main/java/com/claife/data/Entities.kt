@@ -186,7 +186,8 @@ data class NoteEntity(
 data class UserProfileEntity(
     @PrimaryKey val id: Int = 1,
     @ColumnInfo(defaultValue = "''") val displayName: String = "",
-    val age: Int = 30,
+    @ColumnInfo(defaultValue = "NULL") val dateOfBirth: String? = null,
+    val age: Int = 0,
     val sex: String = "female",
     val heightCm: Double = 165.0,
     val weightKg: Double = 70.0,

@@ -15,8 +15,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Add
@@ -45,6 +47,7 @@ import com.claife.ui.theme.*
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.Period
 import java.time.temporal.ChronoUnit
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
@@ -196,11 +199,13 @@ fun ClaifeApp(model: ClaifeViewModel) {
                 }
             }
         ) {
-            Scaffold(
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val wideLayout = maxWidth >= 840.dp
+                Scaffold(
                 containerColor = OledBlack,
                 topBar = {
                     TopAppBar(
-                        title = { Text("Claife", fontWeight = FontWeight.Bold) },
+                        title = { Text(selectedTab.label, fontWeight = FontWeight.SemiBold) },
                         navigationIcon = {
                             IconButton(onClick = { scope.launch { drawerState.open() } }) {
                                 Icon(Icons.Default.Menu, contentDescription = "Open menu")
@@ -209,8 +214,11 @@ fun ClaifeApp(model: ClaifeViewModel) {
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = OledBlack)
                     )
                 },
-                bottomBar = {
-                    NavigationBar(containerColor = SurfaceHigh) {
+                bottomBar = if (wideLayout) {
+                    {}
+                } else {
+                    {
+                    NavigationBar(containerColor = SurfaceLow) {
                         MainTab.entries.forEach { tab ->
                             NavigationBarItem(
                                 selected = selectedTab == tab,
@@ -230,12 +238,46 @@ fun ClaifeApp(model: ClaifeViewModel) {
                         }
                     }
                 }
-            ) { padding ->
-                when (selectedTab) {
-                    MainTab.HOME -> HomeScreen(model, Modifier.padding(padding))
-                    MainTab.NUTRIENTS -> NutrientsScreen(model, Modifier.padding(padding))
-                    MainTab.PROFILE -> ProfileScreen(model, Modifier.padding(padding))
                 }
+            ) { padding ->
+                if (wideLayout) {
+                    Row(Modifier.fillMaxSize().padding(padding)) {
+                        NavigationRail(containerColor = SurfaceLow) {
+                            MainTab.entries.forEach { tab ->
+                                NavigationRailItem(
+                                    selected = selectedTab == tab,
+                                    onClick = { selectedTab = tab },
+                                    icon = {
+                                        Icon(
+                                            when (tab) {
+                                                MainTab.HOME -> Icons.Default.Home
+                                                MainTab.NUTRIENTS -> Icons.Default.Restaurant
+                                                MainTab.PROFILE -> Icons.Default.FavoriteBorder
+                                            },
+                                            contentDescription = null
+                                        )
+                                    },
+                                    label = { Text(tab.label) },
+                                    alwaysShowLabel = true
+                                )
+                            }
+                        }
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            when (selectedTab) {
+                                MainTab.HOME -> HomeScreen(model, Modifier.fillMaxSize())
+                                MainTab.NUTRIENTS -> NutrientsScreen(model, Modifier.fillMaxSize())
+                                MainTab.PROFILE -> ProfileScreen(model, Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                } else {
+                    when (selectedTab) {
+                        MainTab.HOME -> HomeScreen(model, Modifier.fillMaxSize())
+                        MainTab.NUTRIENTS -> NutrientsScreen(model, Modifier.fillMaxSize())
+                        MainTab.PROFILE -> ProfileScreen(model, Modifier.fillMaxSize())
+                    }
+                }
+            }
             }
         }
     }
@@ -250,11 +292,13 @@ private fun OnboardingWizard(
 ) {
     var draft by remember(profile.id) { mutableStateOf(profile) }
     var step by rememberSaveable { mutableIntStateOf(0) }
-    var age by rememberSaveable { mutableStateOf(draft.age.toString()) }
+    var dateOfBirth by rememberSaveable { mutableStateOf(draft.dateOfBirth.orEmpty()) }
     var height by rememberSaveable { mutableStateOf(draft.heightCm.toString()) }
     var weight by rememberSaveable { mutableStateOf(draft.weightKg.toString()) }
     var target by rememberSaveable { mutableStateOf(draft.targetWeightKg.toString()) }
     var calorieLimit by rememberSaveable { mutableStateOf(draft.calorieLimit.toString()) }
+    var goalMode by rememberSaveable { mutableStateOf(if (draft.sustainablePlan) "maintain" else "manual") }
+    val context = LocalContext.current
     val steps = listOf("About you", "Your goals", "Health profile")
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -277,13 +321,31 @@ private fun OnboardingWizard(
                             label = { Text("Name (optional)") },
                             shape = RoundedCornerShape(18.dp)
                         )
-                        OutlinedTextField(
-                            age,
-                            { age = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Age") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = RoundedCornerShape(18.dp)
+                        OutlinedButton(
+                            onClick = {
+                                val initialDate = runCatching { LocalDate.parse(dateOfBirth) }
+                                    .getOrElse { LocalDate.now().minusYears(30) }
+                                DatePickerDialog(
+                                    context,
+                                    { _, year, month, day ->
+                                        dateOfBirth = LocalDate.of(year, month + 1, day).toString()
+                                    },
+                                    initialDate.year,
+                                    initialDate.monthValue - 1,
+                                    initialDate.dayOfMonth
+                                ).apply {
+                                    datePicker.maxDate = System.currentTimeMillis()
+                                    show()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(dateOfBirth.ifBlank { "Date of birth (YYYY-MM-DD)" })
+                        }
+                        Text(
+                            "Age is calculated from this date. Automatic energy estimates are for adults only.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         OutlinedTextField(
                             height,
@@ -310,27 +372,38 @@ private fun OnboardingWizard(
             1 -> item {
                 SurfaceCard(color = SurfaceMid) {
                     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Set a goal now or adjust it later in Profile.")
-                        OutlinedTextField(
-                            target,
-                            { target = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Target weight (kg)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            shape = RoundedCornerShape(18.dp)
-                        )
-                        OutlinedTextField(
-                            calorieLimit,
-                            { calorieLimit = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Manual calorie limit") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = RoundedCornerShape(18.dp)
-                        )
-                        SwitchSetting(
-                            title = "Use sustainable calorie plan",
-                            checked = draft.sustainablePlan,
-                            onCheckedChange = { draft = draft.copy(sustainablePlan = it) }
+                        Text("Choose the goal that fits you. You can change it later.")
+                        listOf("maintain" to "Maintain", "lose" to "Lose gradually", "manual" to "Manual target").forEach { (mode, label) ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { goalMode = mode },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = goalMode == mode, onClick = { goalMode = mode })
+                                Text(label)
+                            }
+                        }
+                        if (goalMode == "lose") {
+                            OutlinedTextField(
+                                target, { target = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Target weight (kg)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true
+                            )
+                        }
+                        if (goalMode == "manual") {
+                            OutlinedTextField(
+                                calorieLimit, { calorieLimit = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Daily calorie target") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true
+                            )
+                        }
+                        Text(
+                            "Automatic calorie goals are estimates, not prescriptions. A manual target is your own setting.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -352,15 +425,34 @@ private fun OnboardingWizard(
                 if (step > 0) TextButton(onClick = { step-- }) { Text("Back") } else Spacer(Modifier.width(1.dp))
                 Button(
                     onClick = {
+                        if (step == 1) {
+                            val currentWeight = weight.toDoubleOrNull() ?: draft.weightKg
+                            val targetWeight = target.toDoubleOrNull()
+                            if (goalMode == "lose" && (targetWeight == null || targetWeight <= 0.0 || targetWeight >= currentWeight)) {
+                                Toast.makeText(context, "Enter a target weight below your current weight.", Toast.LENGTH_LONG).show()
+                                return@Button
+                            }
+                            if (goalMode == "manual" && (calorieLimit.toIntOrNull() ?: 0) <= 0) {
+                                Toast.makeText(context, "Enter a positive daily calorie target.", Toast.LENGTH_LONG).show()
+                                return@Button
+                            }
+                        }
                         val next = when (step) {
                             0 -> draft.copy(
-                                age = age.toIntOrNull()?.coerceIn(13, 120) ?: draft.age,
+                                dateOfBirth = dateOfBirth.takeIf(String::isNotBlank),
+                                age = runCatching { LocalDate.parse(dateOfBirth) }.getOrNull()
+                                    ?.let { Period.between(it, LocalDate.now()).years } ?: draft.age,
                                 heightCm = height.toDoubleOrNull()?.takeIf { it > 0 } ?: draft.heightCm,
                                 weightKg = weight.toDoubleOrNull()?.takeIf { it > 0 } ?: draft.weightKg
                             )
                             1 -> draft.copy(
-                                targetWeightKg = target.toDoubleOrNull()?.takeIf { it > 0 } ?: draft.targetWeightKg,
-                                calorieLimit = calorieLimit.toIntOrNull()?.coerceAtLeast(800) ?: draft.calorieLimit
+                                targetWeightKg = when (goalMode) {
+                                    "maintain" -> weight.toDoubleOrNull() ?: draft.weightKg
+                                    "lose" -> target.toDoubleOrNull()?.takeIf { it > 0 } ?: draft.targetWeightKg
+                                    else -> draft.targetWeightKg
+                                },
+                                calorieLimit = calorieLimit.toIntOrNull()?.takeIf { it > 0 } ?: draft.calorieLimit,
+                                sustainablePlan = goalMode != "manual"
                             )
                             else -> draft
                         }
@@ -487,8 +579,9 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        chosenDate.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", java.util.Locale.ENGLISH)),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        chosenDate.format(DateTimeFormatter.ISO_LOCAL_DATE),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         if (chosenDate.isAfter(LocalDate.now())) "Planning ahead" else if (chosenDate.isBefore(LocalDate.now())) "Past day" else "Today",
@@ -527,15 +620,29 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text("Your day, $displayName", style = MaterialTheme.typography.titleMedium, color = RosePrimary)
+            Text("Your day, $displayName", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             SurfaceCard(color = SurfaceMid) {
                 Column(Modifier.padding(20.dp)) {
-                    Text("Daily balance", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(14.dp))
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(remaining?.toString() ?: "—", style = MaterialTheme.typography.displaySmall, color = RosePrimary, fontWeight = FontWeight.Bold)
-                        Text(" kcal remaining", modifier = Modifier.padding(start = 8.dp, bottom = 7.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val goalMode = when {
+                        profile?.sustainablePlan == false -> "Manual target"
+                        (profile?.targetWeightKg ?: 0.0) < (profile?.weightKg ?: 0.0) -> "Gradual weight loss"
+                        else -> "Maintenance"
                     }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Daily calorie goal", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(goalMode, style = MaterialTheme.typography.labelMedium, color = RosePrimary)
+                    }
+                    Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 12.dp)) {
+                        Text(goal?.toString() ?: "—", style = MaterialTheme.typography.displayMedium, color = RosePrimary, fontWeight = FontWeight.Bold)
+                        Text(" kcal / day", modifier = Modifier.padding(start = 8.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(
+                        if (goal != null) "Remaining today: ${remaining ?: "—"} kcal"
+                        else "Complete an adult profile estimate or choose a manual goal in Profile.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 14.dp)
+                    )
                     LinearProgressIndicator(
                         progress = { if (goal == null) 0f else (intakeCalories / goal.coerceAtLeast(1)).toFloat().coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth().height(8.dp),
@@ -545,11 +652,10 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Metric("Consumed", "${intakeCalories.toInt()} kcal", RosePrimary)
-                        Metric("Walk estimate", "${burned.toInt()} kcal", ActivityTeal)
-                        Metric("Goal", goal?.let { "$it kcal" } ?: "Not estimated", MaterialTheme.colorScheme.onSurface)
+                        Metric("Activity today", "${burned.toInt()} kcal", ActivityTeal)
                     }
                     Text(
-                        "The simplified maintenance estimate includes average logged walking; today's walk is shown separately and is not added again.",
+                        "A planning estimate, not a medical prescription. Recent logged walks affect automatic targets.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -965,6 +1071,147 @@ private fun RecipeEditorDialog(
     )
 }
 
+@Composable
+private fun ProfileEditorDialog(
+    user: UserProfileEntity,
+    energy: com.claife.domain.EnergySummary,
+    onSave: (UserProfileEntity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val initialMode = when {
+        !user.sustainablePlan -> "manual"
+        user.targetWeightKg < user.weightKg -> "lose"
+        else -> "maintain"
+    }
+    var name by rememberSaveable(user.id) { mutableStateOf(user.displayName) }
+    var dateOfBirth by rememberSaveable(user.id) { mutableStateOf(user.dateOfBirth.orEmpty()) }
+    var height by rememberSaveable(user.id) { mutableStateOf(user.heightCm.toString()) }
+    var weight by rememberSaveable(user.id) { mutableStateOf(user.weightKg.toString()) }
+    var target by rememberSaveable(user.id) { mutableStateOf(user.targetWeightKg.toString()) }
+    var limit by rememberSaveable(user.id) { mutableStateOf(user.calorieLimit.toString()) }
+    var goalMode by rememberSaveable(user.id) { mutableStateOf(initialMode) }
+    var validationMessage by remember { mutableStateOf<String?>(null) }
+
+    val parsedDate = dateOfBirth.takeIf(String::isNotBlank)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val parsedWeight = weight.toDoubleOrNull()
+    val parsedHeight = height.toDoubleOrNull()
+    val parsedTarget = target.toDoubleOrNull()
+    val parsedLimit = limit.toIntOrNull()
+    val previewProfile = user.copy(
+        dateOfBirth = dateOfBirth.takeIf(String::isNotBlank),
+        age = parsedDate?.let { Period.between(it, LocalDate.now()).years } ?: user.age,
+        heightCm = parsedHeight ?: user.heightCm,
+        weightKg = parsedWeight ?: user.weightKg,
+        targetWeightKg = when (goalMode) {
+            "maintain" -> parsedWeight ?: user.weightKg
+            "lose" -> parsedTarget ?: user.targetWeightKg
+            else -> user.targetWeightKg
+        },
+        calorieLimit = parsedLimit ?: user.calorieLimit,
+        sustainablePlan = goalMode != "manual"
+    )
+    val previewGoal = if (goalMode == "lose" && parsedTarget != null && parsedWeight != null && parsedTarget >= parsedWeight) {
+        null
+    } else {
+        HealthCalculations.calorieGoal(previewProfile, energy)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Profile and daily goal") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
+                OutlinedTextField(
+                    dateOfBirth, { dateOfBirth = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Date of birth · YYYY-MM-DD") },
+                    supportingText = { Text("Age is calculated locally. Leave blank to keep an older age-only profile.") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    height, { height = it }, Modifier.fillMaxWidth(), label = { Text("Height (cm)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true
+                )
+                OutlinedTextField(
+                    weight, { weight = it }, Modifier.fillMaxWidth(), label = { Text("Current weight (kg)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true
+                )
+                Text("Daily calorie goal", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                listOf("maintain" to "Maintain", "lose" to "Lose gradually", "manual" to "Manual target").forEach { (mode, label) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { goalMode = mode },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = goalMode == mode, onClick = { goalMode = mode })
+                        Text(label)
+                    }
+                }
+                if (goalMode == "lose") {
+                    OutlinedTextField(
+                        target, { target = it }, Modifier.fillMaxWidth(), label = { Text("Target weight (kg)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true
+                    )
+                }
+                if (goalMode == "manual") {
+                    OutlinedTextField(
+                        limit, { limit = it }, Modifier.fillMaxWidth(), label = { Text("Daily calorie target") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true
+                    )
+                }
+                val goalPreviewText = when {
+                    goalMode == "lose" && parsedTarget != null && parsedWeight != null && parsedTarget >= parsedWeight ->
+                        "Set a target below your current weight to preview a gradual-loss estimate."
+                    previewGoal == null -> "No automatic estimate with these profile details. You can choose a manual target."
+                    goalMode == "manual" -> "Manual target: $previewGoal kcal/day."
+                    else -> "${if (goalMode == "maintain") "Maintenance" else "Gradual-loss"} estimate: $previewGoal kcal/day."
+                }
+                Text(goalPreviewText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                validationMessage?.let { Text(it, color = ClinicalError, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val birthDate = if (dateOfBirth.isBlank()) null else parsedDate
+                val validDate = dateOfBirth.isBlank() || (birthDate != null && !birthDate.isAfter(LocalDate.now()))
+                val validNumbers = parsedHeight != null && parsedHeight > 0.0 &&
+                    parsedWeight != null && parsedWeight > 0.0
+                val validGoal = when (goalMode) {
+                    "lose" -> parsedTarget != null && parsedTarget > 0.0 && parsedWeight != null && parsedTarget < parsedWeight
+                    "manual" -> parsedLimit != null && parsedLimit > 0
+                    else -> true
+                }
+                if (!validDate || !validNumbers || !validGoal) {
+                    validationMessage = when {
+                        !validDate -> "Enter a valid date as YYYY-MM-DD, not in the future."
+                        !validNumbers -> "Enter valid positive height and weight values."
+                        else -> "Check the target weight or daily calorie target."
+                    }
+                    return@TextButton
+                }
+                onSave(
+                    previewProfile.copy(
+                        displayName = name.trim(),
+                        dateOfBirth = birthDate?.toString() ?: user.dateOfBirth,
+                        age = birthDate?.let { Period.between(it, LocalDate.now()).years } ?: user.age,
+                        targetWeightKg = when (goalMode) {
+                            "maintain" -> parsedWeight!!
+                            "lose" -> parsedTarget!!
+                            else -> user.targetWeightKg
+                        },
+                        calorieLimit = parsedLimit ?: user.calorieLimit,
+                        sustainablePlan = goalMode != "manual"
+                    )
+                )
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProfileScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
@@ -1068,25 +1315,10 @@ private fun ProfileScreen(model: ClaifeViewModel, modifier: Modifier = Modifier)
             Text("Selected range: ${LocalDate.now().minusDays(periodDays - 1L)} – ${LocalDate.now()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    if (profileDialog) EntryDialog(
-        title = "Personal details and goals",
-        fields = listOf(
-            "Your name" to user.displayName, "Age" to user.age.toString(),
-            "Height (cm)" to user.heightCm.toString(), "Weight (kg)" to user.weightKg.toString(),
-            "Target weight (kg)" to user.targetWeightKg.toString(), "Manual calorie limit" to user.calorieLimit.toString(),
-            "Plan (sustainable/manual)" to if (user.sustainablePlan) "sustainable" else "manual"
-        ),
-        onSave = { v ->
-            model.saveProfile(
-                user.copy(
-                    displayName = v[0].trim(), age = v[1].toIntOrNull() ?: user.age,
-                    heightCm = v[2].toDoubleOrNull() ?: user.heightCm, weightKg = v[3].toDoubleOrNull() ?: user.weightKg,
-                    targetWeightKg = v[4].toDoubleOrNull() ?: user.targetWeightKg, calorieLimit = v[5].toIntOrNull() ?: user.calorieLimit,
-                    sustainablePlan = v.getOrNull(6)?.equals("sustainable", true) ?: user.sustainablePlan
-                )
-            )
-            profileDialog = false
-        },
+    if (profileDialog) ProfileEditorDialog(
+        user = user,
+        energy = energy,
+        onSave = { model.saveProfile(it); profileDialog = false },
         onDismiss = { profileDialog = false }
     )
     if (weightDialog) EntryDialog(

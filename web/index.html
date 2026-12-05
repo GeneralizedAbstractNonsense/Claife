@@ -32,11 +32,12 @@
       <div class="day-strip" id="day-strip" role="group" aria-label="Choose a day"></div>
       <h1 id="home-greeting">Your balance,<br><em>one day at a time.</em></h1>
       <article class="card balance">
-        <div class="balance-heading"><span>Calories remaining</span><span class="pill" id="goal-label">Goal —</span></div>
-        <strong class="big-number" id="remaining">—</strong>
+        <div class="balance-heading"><span>Daily calorie goal</span><span class="pill" id="goal-label">Not estimated</span></div>
+        <div class="goal-value"><strong class="big-number" id="goal">—</strong><span>kcal / day</span></div>
+        <p id="goal-explanation" class="muted" aria-live="polite">Complete your profile or set a manual target to see a daily goal.</p>
         <div class="progress" role="progressbar" aria-label="Calories consumed toward daily goal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="calorie-progress"></span></div>
-        <div class="metrics"><div><small>Consumed</small><b id="eaten">0 kcal</b></div><div><small>Walk estimate</small><b class="teal" id="burned">0 kcal</b></div><div><small>Goal</small><b id="goal">— kcal</b></div></div>
-        <p class="muted">The simplified maintenance estimate includes average recorded walking from the last 7 days; today’s walk is shown separately and is not added again. Unknown values make the balance unavailable.</p>
+        <div class="metrics"><div><small>Consumed</small><b id="eaten">0 kcal</b></div><div><small>Remaining</small><b id="remaining">—</b></div><div><small>Walked today</small><b class="teal" id="burned">0 kcal</b></div></div>
+        <p class="muted">Planning estimate only. Walking affects the estimate using recent logged activity; it is not a prescription.</p>
       </article>
       <article class="card cycle-home-card" id="cycle-home-card" hidden>
         <div class="section-heading"><h2>Period tracking</h2><button class="text-button" id="open-cycle-tracker">Open log</button></div>

@@ -8,7 +8,8 @@ data class EnergySummary(
     val bmr: Int?,
     val tdee: Int?,
     val activityLabel: String,
-    val averageWalkingMinutesPerDay: Double
+    val averageWalkingMinutesPerDay: Double,
+    val averageWalkingCaloriesPerDay: Double = 0.0
 )
 
 object HealthCalculations {
@@ -48,14 +49,15 @@ object HealthCalculations {
             else "${validWalks.size} walk sessions logged in the period"
         val averageWalkingCalories = validWalks.sumOf { it.caloriesBurned } / 7.0
         val tdee = bmr?.let { (it * 1.2 + averageWalkingCalories).roundToInt() }
-        return EnergySummary(bmr, tdee, activity, minutesPerDay)
+        return EnergySummary(bmr, tdee, activity, minutesPerDay, averageWalkingCalories)
     }
 
     fun calorieGoal(profile: UserProfileEntity, summary: EnergySummary): Int? {
         if (!profile.sustainablePlan) return profile.calorieLimit
-        val tdee = summary.tdee ?: return null
+        val bmr = ClinicalMetabolismCalculator.calculate(profile).bmrKcal ?: return null
+        val tdee = (bmr * 1.2 + summary.averageWalkingCaloriesPerDay).roundToInt()
         if (profile.targetWeightKg >= profile.weightKg) return tdee
-        if (profile.age < 18) return null
+        if ((ClinicalMetabolismCalculator.ageFromProfile(profile) ?: 0) < 18) return null
         return (tdee - (tdee * 0.1).roundToInt().coerceAtMost(500)).coerceAtLeast(1)
     }
 }

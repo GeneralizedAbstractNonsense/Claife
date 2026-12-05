@@ -40,6 +40,10 @@ class HealthCalculationsTest {
         assertEquals("3 walk sessions logged in the period", active.activityLabel)
         val lossGoal = HealthCalculations.calorieGoal(profile.copy(targetWeightKg = 60.0), active)
         assertEquals(tdee - (tdee * 0.1).roundToInt().coerceAtMost(500), lossGoal)
+        val maintenanceGoal = HealthCalculations.calorieGoal(profile, active)
+        assertEquals(tdee, maintenanceGoal)
+        val updatedWeightGoal = HealthCalculations.calorieGoal(profile.copy(weightKg = 80.0), active)
+        assertTrue(updatedWeightGoal!! > maintenanceGoal!!)
         assertEquals(null, HealthCalculations.calorieGoal(profile.copy(age = 17, targetWeightKg = 60.0), active))
     }
 

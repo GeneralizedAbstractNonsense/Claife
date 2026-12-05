@@ -388,7 +388,7 @@ function renderNutritionStats() {
   const daysWithEnergy = new Set(rows.filter(item => item.calories != null && Number.isFinite(Number(item.calories))).map(item => item.date)).size;
   const recordedTotal = energyRecord.total === null ? "—" : `${Math.round(energyRecord.total)} kcal`;
   const activeAverage = !daysWithEnergy || energyRecord.total === null ? "—" : `${Math.round(energyRecord.total / daysWithEnergy)} kcal`;
-  $("#nutrition-period-caption").textContent = `${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(start)} – ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(end)}`;
+  $("#nutrition-period-caption").textContent = `${from} – ${to}`;
   $("#nutrition-period-summary").innerHTML = `
     <div><small>Recorded energy total</small><strong>${recordedTotal}</strong></div>
     <div><small>Logged days</small><strong>${daysWithEntries} / ${period}</strong></div>
@@ -412,7 +412,7 @@ function renderCycleTracker() {
   const prediction = menstruationPrediction(db.cycleEntries, today);
   const starts = db.cycleEntries.filter(item => item.periodStarted && item.date <= today).map(item => item.date).sort();
   const latestStart = starts.at(-1);
-  const formatDate = value => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
+  const formatDate = value => value;
   const predictionSummary = prediction.status === "estimate"
     ? `Estimated next period window: ${formatDate(prediction.earliest)}–${formatDate(prediction.latest)} (typical date ${formatDate(prediction.expected)}).`
     : prediction.status === "window-passed"
@@ -524,25 +524,29 @@ function render() {
       ? `${Math.round(intake)} kcal`
       : `${Math.round(intake)} kcal recorded · ${calorieData.entryCount - calorieData.knownCount} unknown`;
   const burned = db.walks.filter(x => x.date === day).reduce((n, x) => n + (Number.isFinite(Number(x.calories)) ? Number(x.calories) : 0), 0);
-  const { bmr, tdee, goal, goalMode, activity, minutes } = energy();
+  const { bmr, tdee, goal, goalMode, goalWarning, activity, minutes } = energy();
   const displayName = db.profile.name?.trim() || "friend";
-  const selectedDateValue = new Date(`${day}T12:00:00`);
-  $("#today-label").textContent = new Intl.DateTimeFormat("en-US", { weekday: "long", day: "numeric", month: "long" }).format(selectedDateValue);
-  $("#calendar-month-label").textContent = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(selectedDateValue);
+  $("#today-label").textContent = day === today ? `Today · ${day}` : day;
+  $("#calendar-month-label").textContent = day.slice(0, 7);
   $("#calendar-date-picker").value = day;
-  $("#home-nutrients-heading").textContent = `Nutrients for ${day === today ? "today" : selectedDateValue.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+  $("#home-nutrients-heading").textContent = `Nutrients · ${day}`;
   $("#selected-date-type").textContent = day > today ? "Planning ahead" : day < today ? "Past day" : "Today";
-  $("#nutrition-date-label").textContent = `NUTRITION · ${day === today ? "TODAY" : selectedDateValue.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase()}`;
+  $("#nutrition-date-label").textContent = `NUTRITION · ${day}`;
   $("#go-to-today").hidden = day === today;
   renderDayStrip();
   $("#home-greeting").innerHTML = `Welcome back, ${safe(displayName)}.<br><em>One day at a time.</em>`;
   $("#profile-greeting").innerHTML = `${safe(displayName)}'s health<br><em>and progress.</em>`;
   const goalLabel = { maintain: "Maintenance", lose: "Weight loss", manual: "Manual target" }[goalMode];
-  $("#goal-label").textContent = goal == null ? `${goalLabel} · not estimated` : `${goalLabel} · ${goal} kcal`;
-  $("#remaining").textContent = goal == null || !allCaloriesKnown ? "—" : Math.round(goal - intake);
+  $("#goal-label").textContent = goal == null ? `${goalLabel} · not estimated` : goalLabel;
+  $("#goal").textContent = goal == null ? "—" : Math.round(goal).toLocaleString("en-US");
+  $("#goal-explanation").textContent = goal == null
+    ? goalWarning || "Complete your profile or set a manual target to see a daily goal."
+    : goalMode === "manual"
+      ? "Your manually set daily target."
+      : `${goalLabel} estimate · changes when your profile, activity, or goal changes. Not a medical prescription.`;
+  $("#remaining").textContent = goal == null || !allCaloriesKnown ? "—" : `${Math.round(goal - intake).toLocaleString("en-US")} kcal`;
   $("#eaten").textContent = intakeLabel;
   $("#burned").textContent = `${Math.round(burned)} kcal`;
-  $("#goal").textContent = goal == null ? "Not estimated" : `${goal} kcal`;
   const progress = goal == null || !allCaloriesKnown ? 0 : Math.max(0, Math.min(100, intake / Math.max(1, goal) * 100));
   $("#calorie-progress").style.width = `${progress}%`;
   $("#calorie-progress").parentElement.setAttribute("aria-valuenow", String(Math.round(progress)));

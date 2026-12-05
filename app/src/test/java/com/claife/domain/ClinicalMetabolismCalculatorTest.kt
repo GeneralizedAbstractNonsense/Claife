@@ -11,7 +11,7 @@ class ClinicalMetabolismCalculatorTest {
 
     @Test
     fun hormoneAndGenderIdentityDoNotChangeMifflinCoefficient() {
-        val baseline = UserProfileEntity(sex = "female", biologicalSelection = "F")
+        val baseline = UserProfileEntity(sex = "female", biologicalSelection = "F", age = 30)
         val withHormones = baseline.copy(
             biologicalSelection = "M",
             isTrans = true,
@@ -27,7 +27,7 @@ class ClinicalMetabolismCalculatorTest {
 
     @Test
     fun bodyFatEstimateTakesPriorityAndCycleDoesNotCreateAnIronTarget() {
-        val profile = UserProfileEntity(bodyFatPercent = 25.0)
+        val profile = UserProfileEntity(bodyFatPercent = 25.0, age = 30)
         val withoutCycle = ClinicalMetabolismCalculator.calculate(profile, today)
         val withCycle = ClinicalMetabolismCalculator.calculate(profile.copy(menstrualCycleActive = true), today)
 
@@ -44,9 +44,30 @@ class ClinicalMetabolismCalculatorTest {
     fun incompleteOrUnderageProfilesDoNotReceiveAnEnergyEstimate() {
         val underage = ClinicalMetabolismCalculator.calculate(UserProfileEntity(age = 17), today)
         val noCoefficient = ClinicalMetabolismCalculator.calculate(UserProfileEntity(sex = "other"), today)
+        val noBirthDate = ClinicalMetabolismCalculator.calculate(UserProfileEntity(), today)
 
         assertNull(underage.bmrKcal)
         assertNull(noCoefficient.bmrKcal)
         assertNull(noCoefficient.formula)
+        assertNull(noBirthDate.bmrKcal)
+    }
+
+    @Test
+    fun birthDateOverridesLegacyAgeAndRejectsFutureDates() {
+        val profile = UserProfileEntity(
+            age = 40,
+            dateOfBirth = "2000-12-02",
+            sex = "female",
+            heightCm = 170.0,
+            weightKg = 70.0
+        )
+        val derivedAge = ClinicalMetabolismCalculator.ageFromProfile(profile, today)
+        val estimate = ClinicalMetabolismCalculator.calculate(profile, today)
+
+        assertEquals(25, derivedAge)
+        assertEquals(1477, estimate.bmrKcal)
+        assertNull(
+            ClinicalMetabolismCalculator.calculate(profile.copy(dateOfBirth = "2027-01-01"), today).bmrKcal
+        )
     }
 }

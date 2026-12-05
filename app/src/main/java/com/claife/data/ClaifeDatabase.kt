@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecipeIngredientEntity::class, ShoppingItemEntity::class, NoteEntity::class,
         UserProfileEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class ClaifeDatabase : RoomDatabase() {
@@ -79,6 +79,12 @@ abstract class ClaifeDatabase : RoomDatabase() {
                 )
                 database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_CycleEntryEntity_date` ON `CycleEntryEntity` (`date`)")
             }
+
+            private val MIGRATION_4_5 = object : Migration(4, 5) {
+                override fun migrate(database: SupportSQLiteDatabase) {
+                    database.execSQL("ALTER TABLE UserProfileEntity ADD COLUMN dateOfBirth TEXT DEFAULT NULL")
+                }
+            }
         }
 
         fun getInstance(context: Context): ClaifeDatabase =
@@ -87,7 +93,7 @@ abstract class ClaifeDatabase : RoomDatabase() {
                     context.applicationContext,
                     ClaifeDatabase::class.java,
                     "claife.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
             }
     }
 }

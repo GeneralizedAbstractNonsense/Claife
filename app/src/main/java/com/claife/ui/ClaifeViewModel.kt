@@ -14,6 +14,7 @@ import com.claife.domain.HealthCalculations
 import com.claife.domain.ClinicalMetabolismCalculator
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.Period
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -193,9 +194,15 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
         val profileJson = root.optJSONObject("profile") ?: JSONObject()
         val clinicalJson = root.optJSONObject("clinicalProfile") ?: JSONObject()
         val current = profile.value ?: UserProfileEntity()
+        val importedBirthDate = profileJson.optString("dateOfBirth", current.dateOfBirth.orEmpty())
+            .takeIf(String::isNotBlank)
+            ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?.takeIf { !it.isAfter(LocalDate.now()) }
         val updated = current.copy(
             displayName = profileJson.optString("name", profileJson.optString("displayName", current.displayName)),
-            age = profileJson.optInt("age", current.age),
+            dateOfBirth = importedBirthDate?.toString(),
+            age = importedBirthDate?.let { Period.between(it, LocalDate.now()).years }
+                ?: profileJson.optInt("age", current.age),
             sex = profileJson.optString("sex", current.sex),
             heightCm = profileJson.optDouble("heightCm", profileJson.optDouble("height", current.heightCm)),
             weightKg = profileJson.optDouble("weightKg", profileJson.optDouble("weight", current.weightKg)),
@@ -556,7 +563,8 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
         return JSONObject().apply {
             put("version", 3)
             put("profile", JSONObject()
-                .put("name", user.displayName).put("age", user.age).put("sex", user.sex)
+                .put("name", user.displayName).put("dateOfBirth", user.dateOfBirth)
+                .put("age", user.age).put("sex", user.sex)
                 .put("heightCm", user.heightCm).put("weightKg", user.weightKg)
                 .put("targetWeightKg", user.targetWeightKg).put("calorieLimit", user.calorieLimit)
                 .put("sustainablePlan", user.sustainablePlan).put("activityLevel", user.activityLevel)
@@ -673,7 +681,8 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
         val clinical = ClinicalMetabolismCalculator.calculate(user)
         val json = JSONObject().apply {
             put("period", JSONObject().put("from", fromDate).put("to", toDate))
-            put("profile", JSONObject().put("name", user.displayName).put("age", user.age).put("sex", user.sex)
+            put("profile", JSONObject().put("name", user.displayName).put("dateOfBirth", user.dateOfBirth)
+                .put("age", user.age).put("sex", user.sex)
                 .put("heightCm", user.heightCm).put("weightKg", user.weightKg)
                 .put("targetWeightKg", user.targetWeightKg).put("calorieLimit", user.calorieLimit)
                 .put("sustainablePlan", user.sustainablePlan).put("activityLevel", user.activityLevel)

@@ -17,7 +17,8 @@ data class ClinicalProfileSummary(
 object ClinicalMetabolismCalculator {
     fun calculate(profile: UserProfileEntity, today: LocalDate = LocalDate.now()): ClinicalProfileSummary {
         val bodyFat = profile.bodyFatPercent
-        val hasValidAdultWeight = profile.age >= 18 &&
+        val age = ageFromProfile(profile, today)
+        val hasValidAdultWeight = age != null && age >= 18 &&
             profile.weightKg.isFinite() && profile.weightKg > 0.0
         val useKatchMcArdle = bodyFat != null && bodyFat in 1.0..99.0
         val equationCoefficient = when (profile.sex.lowercase()) {
@@ -30,7 +31,7 @@ object ClinicalMetabolismCalculator {
         val bmr = when {
             !hasValidAdultWeight -> null
             useKatchMcArdle -> (370.0 + 21.6 * profile.weightKg * (1.0 - bodyFat!! / 100.0)).roundToInt()
-            canUseMifflin -> (10.0 * profile.weightKg + 6.25 * profile.heightCm - 5.0 * profile.age + equationCoefficient!!).roundToInt()
+            canUseMifflin -> (10.0 * profile.weightKg + 6.25 * profile.heightCm - 5.0 * age!! + equationCoefficient!!).roundToInt()
             else -> null
         }
         val formula = when {
@@ -67,5 +68,15 @@ object ClinicalMetabolismCalculator {
             return 0
         }
         return Period.between(start, today).toTotalMonths().coerceAtLeast(0).toInt()
+    }
+
+    fun ageFromProfile(profile: UserProfileEntity, today: LocalDate = LocalDate.now()): Int? {
+        val dateOfBirth = profile.dateOfBirth?.takeIf(String::isNotBlank) ?: return profile.age
+        val birthDate = try {
+            LocalDate.parse(dateOfBirth)
+        } catch (_: DateTimeParseException) {
+            return null
+        }
+        return if (birthDate.isAfter(today)) null else Period.between(birthDate, today).years
     }
 }
