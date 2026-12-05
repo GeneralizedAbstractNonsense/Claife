@@ -8,6 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Claife">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <script>
+    (() => {
+      const userAgent = navigator.userAgent;
+      if (window.AndroidBridge || (/Android/i.test(userAgent) && /;\s*wv\)/i.test(userAgent))) {
+        document.documentElement.classList.add("android-webview");
+      }
+    })();
+  </script>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">

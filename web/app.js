@@ -10,7 +10,9 @@ const dateKey = (date = new Date()) => {
   const y = date.getFullYear(), m = String(date.getMonth() + 1).padStart(2, "0"), d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 };
-if (window.AndroidBridge) document.documentElement.classList.add("android-webview");
+if (window.AndroidBridge || (/Android/i.test(navigator.userAgent) && /;\s*wv\)/i.test(navigator.userAgent))) {
+  document.documentElement.classList.add("android-webview");
+}
 const today = dateKey();
 const COMMON_ALLERGENS = [
   "Gluten-containing cereals", "Crustaceans", "Eggs", "Fish", "Peanuts", "Soybeans", "Milk",

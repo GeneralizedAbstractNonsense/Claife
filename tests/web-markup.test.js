@@ -21,7 +21,7 @@ test("offline shell loads domain logic before the app and caches both scripts", 
   assert.match(serviceWorker, /"\.\/app\.js"/);
   assert.match(serviceWorker, /"\.\/icon-192\.png"/);
   assert.match(serviceWorker, /"\.\/apple-touch-icon\.png"/);
-  assert.match(serviceWorker, /claife-web-v10/);
+  assert.match(serviceWorker, /claife-web-v11/);
   assert.match(serviceWorker, /event\.request\.mode === "navigate"/);
 });
 
@@ -63,9 +63,11 @@ test("profile and walk forms expose the new estimates and optional inputs", () =
 
 test("Android WebView dialogs are forced to use the full viewport", () => {
   const styles = fs.readFileSync("web/ux.css", "utf8");
-  assert.match(app, /window\.AndroidBridge\) document\.documentElement\.classList\.add\("android-webview"\)/);
+  assert.match(html, /window\.AndroidBridge[\s\S]*?wv\\\)/);
+  assert.match(app, /window\.AndroidBridge[\s\S]*?wv\\\)/);
   assert.match(styles, /html\.android-webview dialog\[open\][\s\S]*?position:fixed!important/);
-  assert.match(styles, /width:100%!important/);
+  assert.match(styles, /top:0!important;[\s\S]*?right:0!important;[\s\S]*?bottom:0!important;[\s\S]*?left:0!important/);
+  assert.match(styles, /width:100vw!important/);
   assert.match(styles, /height:100vh!important/);
 });
 

@@ -1199,9 +1199,13 @@ body{background:var(--bg)}
 .meal-builder-footer .button.full{margin-top:6px}
 html.android-webview dialog[open]{
   position:fixed!important;
-  inset:0!important;
+  top:0!important;
+  right:0!important;
+  bottom:0!important;
+  left:0!important;
   z-index:9999!important;
-  width:100%!important;
+  width:100vw!important;
+  min-width:100vw!important;
   height:100vh!important;
   height:100dvh!important;
   min-height:100vh!important;
