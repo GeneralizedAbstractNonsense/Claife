@@ -124,8 +124,10 @@ test("food diary supports manual grams and source-specific portion entry", () =>
 });
 
 test("barcode food creation closes the picker and clears stale filters on save", () => {
-  assert.match(app, /const picker = byId\("food-picker-dialog"\);\s*const returnToPicker = picker\.open;\s*if \(returnToPicker\) picker\.close\(\);\s*openFoodEditor\(food, returnToPicker\)/);
+  assert.match(app, /const picker = byId\("food-picker-dialog"\);\s*const returnToPicker = picker\.open;\s*if \(returnToPicker\) picker\.close\(\);\s*openFoodEditor\(food, returnToPicker, true\)/);
   assert.match(app, /function prepareManualFoodFromBarcode\(barcode, message\) \{[\s\S]*?const returnToPicker = picker\.open;[\s\S]*?openFoodEditor\(null, returnToPicker\)/);
+  assert.match(app, /function openFoodEditor\(food = null, returnToPicker = false, isNewFood = false\)/);
+  assert.match(app, /editingFoodId = food && !isNewFood \? String\(food\.id\) : null/);
   const saveHandler = app.match(/\$\("#food-form"\)\.addEventListener\("submit", e => \{([\s\S]*?)\n\}\);/)?.[1] || "";
   assert.match(saveHandler, /if \(returnToPicker\) \{[\s\S]*?food-picker-search"\)\.value = ""[\s\S]*?activeFoodCategory = "all"[\s\S]*?activeFoodSubcategory = "all"/);
 });

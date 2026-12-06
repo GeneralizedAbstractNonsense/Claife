@@ -1867,7 +1867,7 @@ async function importBarcodeFood(barcode) {
     const picker = byId("food-picker-dialog");
     const returnToPicker = picker.open;
     if (returnToPicker) picker.close();
-    openFoodEditor(food, returnToPicker);
+    openFoodEditor(food, returnToPicker, true);
     foodEditorNextAction = "amount";
   } catch (error) {
     console.error("Open Food Facts product lookup failed.", error);
@@ -1978,11 +1978,11 @@ function updateFoodSourceDetails(food) {
   const hasSourceDetails = source && !["food-label", "usda", "other"].includes(source);
   byId("food-source-details").hidden = !food.barcode && !hasSourceDetails && !food.servingSizeGrams && !ingredients && !allergens && !group;
 }
-function openFoodEditor(food = null, returnToPicker = false) {
+function openFoodEditor(food = null, returnToPicker = false, isNewFood = false) {
   const form = $("#food-form");
   form.reset();
   renderFoodTaxonomyFields();
-  editingFoodId = food ? String(food.id) : null;
+  editingFoodId = food && !isNewFood ? String(food.id) : null;
   foodEditorReturnsToPicker = returnToPicker;
   foodEditorNextAction = null;
   foodEditorInheritedNutrients = new Set(
