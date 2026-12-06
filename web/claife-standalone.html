@@ -8838,7 +8838,10 @@ async function importBarcodeFood(barcode) {
       servingSizeSource: servingSizeGrams == null ? "" : "Open Food Facts (community data; verify package)",
       ...productNutrients
     };
-    openFoodEditor(food, false);
+    const picker = byId("food-picker-dialog");
+    const returnToPicker = picker.open;
+    if (returnToPicker) picker.close();
+    openFoodEditor(food, returnToPicker);
     foodEditorNextAction = "amount";
   } catch (error) {
     console.error("Open Food Facts product lookup failed.", error);
@@ -8848,9 +8851,10 @@ async function importBarcodeFood(barcode) {
 function prepareManualFoodFromBarcode(barcode, message) {
   const picker = byId("food-picker-dialog");
   const scanner = byId("barcode-dialog");
+  const returnToPicker = picker.open;
   if (scanner.open) scanner.close();
   if (picker.open) picker.close();
-  openFoodEditor(null, false);
+  openFoodEditor(null, returnToPicker);
   const form = $("#food-form");
   form.elements.barcode.value = barcode;
   form.elements.nutritionSource.value = barcode ? "Package label / barcode lookup" : "Package label";

@@ -123,6 +123,13 @@ test("food diary supports manual grams and source-specific portion entry", () =>
   assert.match(app, /const servingGrams = Number\(food\.servingSizeGrams\)/);
 });
 
+test("barcode food creation closes the picker and clears stale filters on save", () => {
+  assert.match(app, /const picker = byId\("food-picker-dialog"\);\s*const returnToPicker = picker\.open;\s*if \(returnToPicker\) picker\.close\(\);\s*openFoodEditor\(food, returnToPicker\)/);
+  assert.match(app, /function prepareManualFoodFromBarcode\(barcode, message\) \{[\s\S]*?const returnToPicker = picker\.open;[\s\S]*?openFoodEditor\(null, returnToPicker\)/);
+  const saveHandler = app.match(/\$\("#food-form"\)\.addEventListener\("submit", e => \{([\s\S]*?)\n\}\);/)?.[1] || "";
+  assert.match(saveHandler, /if \(returnToPicker\) \{[\s\S]*?food-picker-search"\)\.value = ""[\s\S]*?activeFoodCategory = "all"[\s\S]*?activeFoodSubcategory = "all"/);
+});
+
 test("profile and walk forms expose the new estimates and optional inputs", () => {
   const walkForm = html.match(/<dialog id="walk-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
   assert.match(walkForm, /name="duration"[^>]*placeholder="Estimate from distance"/);
