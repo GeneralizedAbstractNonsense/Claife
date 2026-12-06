@@ -52,6 +52,8 @@
 .library-details summary{cursor:pointer;color:var(--rose);font-weight:650;margin-bottom:12px}
 .library-details[open] #food-list{margin-top:14px}
 .entry-actions{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.walk-diary-heading{margin:12px 2px 0}
+.walk-diary-item .entry-actions{margin-left:auto}
 .meal-group{overflow:hidden;border:1px solid var(--line);border-radius:18px;background:var(--low)}
 .meal-group>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:12px 16px;cursor:pointer;list-style:none}
 .meal-group>summary::-webkit-details-marker{display:none}
@@ -70,6 +72,7 @@
 .food-source-list dd:empty::after{content:"Not recorded";color:var(--muted)}
 .picker-dialog{max-height:88dvh}
 .picker-actions,.dialog-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dialog-actions{margin-top:12px}
 .picker-list{max-height:30dvh;overflow:auto}
 .ingredient-grams{width:88px;margin:0;font-size:11px}
 .ingredient-grams input{padding:9px}
@@ -84,6 +87,13 @@
 .nutrient-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .nutrient-row strong,.nutrient-row span{font-size:13px}
 .nutrient-row small{grid-column:1/-1;color:var(--muted);font-size:11px}
+.nutrient-icon-button{display:inline-grid;flex:0 0 30px;width:30px;height:30px;min-height:30px;place-items:center;padding:0;border:0;border-radius:10px;background:transparent}
+.nutrient-icon-button:hover{background:rgba(255,255,255,.07)}
+.nutrient-icon-button:focus-visible{outline-offset:1px}
+.nutrient-icon-button .nutrient-icon{pointer-events:none}
+#barcode-manual-form{align-items:end;gap:10px}
+#barcode-manual-form label{flex:1;margin:8px 0}
+#barcode-manual-form .button{margin-bottom:8px}
 .install-help ol{padding-left:22px}
 .segmented{display:flex;gap:5px;padding:4px;border:1px solid var(--line);border-radius:18px;background:var(--mid)}
 .segmented button{flex:1;min-width:0;padding:10px;border:0;border-radius:14px;background:transparent;color:var(--muted)}
@@ -902,7 +912,8 @@ body{background:var(--bg)}
   border:1px solid var(--line);
   border-radius:14px;
 }
-.nutrient-chip .nutrient-icon{grid-row:span 2}
+.nutrient-chip .nutrient-icon-button{grid-row:span 2}
+.nutrient-chip .nutrient-icon-button .nutrient-icon{grid-row:auto}
 .nutrient-chip>span:nth-child(2){color:var(--muted);font-size:11px}
 .nutrient-chip b{font-size:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .period-summary{gap:9px;margin-top:15px}

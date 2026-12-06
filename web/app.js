@@ -51,7 +51,7 @@ const APP_ICON_SHAPES = Object.freeze({
   citrus: { color: "#f3a45e", path: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z", detail: "M12 5v14m-7-7h14m-12-5 10 10m0-10L7 17" },
   sun: { color: "#f3ca6d", path: "M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z", detail: "M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" },
   molecule: { color: "#bd9be8", path: "M7 6a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Zm10 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Zm-6-9a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z", detail: "m9 10 6 4m-3-8 3 5" },
-  calendar: { color: "#79b8df", path: "M5 4h14a2 2 0 0 1 2 2v13H3V6a2 2 0 0 1 2-2Z", detail: "M7 2v4m10-4v4M3 9h18m-14 4h.1m4 0h.1m4 0h.1m-8 3h.1m4 0h.1m4 0h.1" },
+  calendar: { color: "#c6a9ec", path: "M5 4h14a2 2 0 0 1 2 2v13H3V6a2 2 0 0 1 2-2Z", detail: "M7 2v4m10-4v4M3 9h18m-14 4h.1m4 0h.1m4 0h.1m-8 3h.1m4 0h.1m4 0h.1" },
   chart: { color: "#b69ae8", path: "M4 19V5h2v12h14v2H4Z", detail: "m8 14 3-4 3 2 4-5" },
   target: { color: "#e793a8", path: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z", detail: "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" },
   scale: { color: "#91a9dc", path: "M4 5h16v3H4V5Zm2 3v12h12V8", detail: "M12 10l-3 4m3-4 3 4m-3-4v4" },
@@ -73,10 +73,12 @@ const FOOD_CATEGORIES = Object.freeze([
 const FOOD_ICONS = Object.freeze(["leaf", "fruit", "beans", "egg", "grain", "milk", "herb", "jar", "cake", "cup", "nuts", "bowl", "plate"]);
 const NUTRIENT_ICONS = Object.freeze({
   calories: "flame", protein: "strength", carbs: "grain", fat: "avocado", fiber: "leaf",
-  saturatedFat: "butter", sugars: "honey", sodium: "salt", potassium: "banana", calcium: "bone",
+  saturatedFat: "butter", sugars: "honey", salt: "salt", sodium: "salt", potassium: "banana", calcium: "bone",
   iron: "drop", magnesium: "spark", zinc: "shield", iodine: "wave", selenium: "spark",
   vitaminA: "carrot", vitaminC: "citrus", vitaminD: "sun", vitaminE: "nuts",
-  vitaminB12: "molecule", folate: "herb"
+  vitaminK: "herb", vitaminB1: "molecule", vitaminB2: "molecule", vitaminB3: "molecule",
+  vitaminB6: "molecule", vitaminB12: "molecule", folate: "herb", copper: "molecule",
+  omega3: "wave", omega6: "wave", ala: "wave", epa: "wave", dha: "wave", dpa: "wave"
 });
 const iconMarkup = (name, className = "") => {
   const icon = APP_ICON_SHAPES[name] || APP_ICON_SHAPES.plate;
@@ -258,6 +260,7 @@ let editingFoodId = null;
 let foodEditorReturnsToPicker = false;
 let activeFoodCategory = "all";
 let activeDiaryEntryId = null;
+let activeWalkId = null;
 let mealDraft = [];
 const expandedMeals = new Set();
 let barcodeStream = null;
@@ -329,6 +332,23 @@ function updateWalkEstimatePreview() {
     $("#walk-estimate-preview").textContent = "Enter a positive distance and duration, and a slope from 0 to 20%.";
   }
 }
+function openWalkEditor(walk = null) {
+  const form = $("#walk-form");
+  form.reset();
+  activeWalkId = walk ? String(walk.id) : null;
+  byId("walk-dialog-title").textContent = walk ? "Edit walk" : "Log a walk";
+  byId("save-walk").textContent = walk ? "Save changes" : "Save activity";
+  byId("delete-walk").hidden = !walk;
+  form.elements.date.value = walk?.date || selectedDay();
+  if (walk) {
+    form.elements.distance.value = walk.distance ?? "";
+    form.elements.duration.value = walk.durationEstimated ? "" : walk.duration ?? "";
+    form.elements.slope.value = walk.slope ?? 0.5;
+    form.elements.steps.value = walk.steps ?? 0;
+  }
+  updateWalkEstimatePreview();
+  showDialog(byId("walk-dialog"));
+}
 function renderDayStrip() {
   const strip = $("#day-strip");
   if (!strip) return;
@@ -368,7 +388,7 @@ function renderFoodPicker() {
   const foodGroups = FOOD_CATEGORIES.map(category => {
     const foods = foodsToShow.filter(food => foodCategory(food).id === category.id);
     if (!foods.length) return "";
-    return `<section class="food-category-section" aria-labelledby="food-category-${category.id}"><h3 id="food-category-${category.id}">${iconMarkup(category.icon)}${safe(category.label)}<small>${foods.length}</small></h3><div class="stack">${foods.map(food => `<article class="entry food-browser-item">${foodIconMarkup(food)}<div class="entry-body"><strong>${safe(food.name)}</strong><small>${food.calories == null ? "Energy not reported" : `${Math.round(food.calories)} kcal / 100 g`} · ${nutrientCompleteness(food)}${food.nutritionSource ? ` · ${safe(food.nutritionSource)}` : ""}${food.barcode ? ` · GTIN ${safe(food.barcode)}` : ""}</small></div><div class="food-actions"><button type="button" class="text-button" data-edit-food="${safe(food.id)}" aria-label="Edit ${safe(food.name)}">Edit</button><button type="button" class="remove" data-delete-food="${safe(food.id)}" aria-label="Delete ${safe(food.name)}">×</button><button type="button" class="text-button" data-select-food="${safe(food.id)}" aria-label="Add ${safe(food.name)} to diary">＋</button></div></article>`).join("")}</div></section>`;
+    return `<section class="food-category-section" aria-labelledby="food-category-${category.id}"><h3 id="food-category-${category.id}">${iconMarkup(category.icon)}${safe(category.label)}<small>${foods.length}</small></h3><div class="stack">${foods.map(food => `<article class="entry food-browser-item">${foodIconMarkup(food)}<div class="entry-body"><strong>${safe(food.name)}</strong><small>${food.calories == null ? "Energy not reported" : `${Math.round(food.calories)} kcal / 100 g`} · ${nutrientCompleteness(food)}${food.brand ? ` · ${safe(food.brand)}` : ""}${food.nutritionSource ? ` · ${safe(food.nutritionSource)}` : ""}${food.barcode ? ` · GTIN ${safe(food.barcode)}` : ""}</small></div><div class="food-actions"><button type="button" class="text-button" data-edit-food="${safe(food.id)}" aria-label="Edit ${safe(food.name)}">Edit</button><button type="button" class="remove" data-delete-food="${safe(food.id)}" aria-label="Delete ${safe(food.name)}">×</button><button type="button" class="text-button" data-select-food="${safe(food.id)}" aria-label="Add ${safe(food.name)} to diary">＋</button></div></article>`).join("")}</div></section>`;
   }).join("");
   const matchingRecipes = activeFoodCategory === "all"
     ? db.recipes.filter(recipe => normalizedText(recipe.name).includes(query))
@@ -417,7 +437,8 @@ function startMealBuilder() {
   showDialog(byId("meal-builder-dialog"));
 }
 function renderDiary(logs) {
-  if (!logs.length) return `<article class="compact muted">Nothing logged for this day yet. Use + Food to add an item.</article>`;
+  const walks = db.walks.filter(walk => walk.date === selectedDay());
+  if (!logs.length && !walks.length) return `<article class="compact muted">Nothing logged for this day yet. Use + Food to add an item.</article>`;
   const grouped = new Map();
   for (const entry of logs) {
     const meal = String(entry.meal || "Other");
@@ -425,7 +446,7 @@ function renderDiary(logs) {
     grouped.get(meal).push(entry);
   }
   const mealOrder = ["Breakfast", "Lunch", "Dinner", "Snack"];
-  return [...grouped.entries()]
+  const foodDiaryMarkup = [...grouped.entries()]
     .sort(([left], [right]) => {
       const leftIndex = mealOrder.indexOf(left), rightIndex = mealOrder.indexOf(right);
       return (leftIndex < 0 ? mealOrder.length : leftIndex) -
@@ -442,6 +463,16 @@ function renderDiary(logs) {
         return `<button type="button" class="entry diary-item" data-edit-log="${safe(entry.id)}" aria-label="Review ${safe(entry.name)}, ${safe(entry.grams)} grams"><span class="entry-body"><strong>${safe(entry.name)}</strong><small>${safe(entry.grams)} g · ${entry.calories == null ? "Energy not reported" : `${Math.round(entry.calories)} kcal`}${times}</small></span><span class="diary-item-chevron" aria-hidden="true">›</span></button>`;
       }).join("")}</div></details>`;
     }).join("");
+  const walkEntries = walks.length
+    ? `<div class="section-heading walk-diary-heading"><h3>Walks</h3></div>${walks.map(walk =>
+      `<article class="entry walk-diary-item"><div class="entry-body"><strong>Walk · ${safe(walk.distance)} km</strong><small>${Math.round(Number(walk.duration) || 0)} min${walk.durationEstimated ? " estimated" : ""} · ${Math.round(Number(walk.calories) || 0)} kcal${walk.steps ? ` · ${safe(walk.steps)} steps` : ""}</small></div><div class="entry-actions"><button type="button" class="text-button" data-edit-walk="${safe(walk.id)}" aria-label="Edit walk ${safe(walk.distance)} km">Edit</button><button type="button" class="remove" data-delete-walk="${safe(walk.id)}" aria-label="Delete walk ${safe(walk.distance)} km">×</button></div></article>`
+    ).join("")}`
+    : "";
+  return `${logs.length ? foodDiaryMarkup : ""}${walkEntries}`;
+}
+function nutrientInfoButton(nutrient) {
+  const icon = NUTRIENT_ICONS[nutrient.key] || "molecule";
+  return `<button type="button" class="nutrient-icon-button" data-nutrient-info="${safe(nutrient.key)}" aria-label="Learn about ${safe(nutrient.label)}" aria-haspopup="dialog"><span class="nutrient-icon">${iconMarkup(icon)}</span></button>`;
 }
 function clinicalProfileMarkup(profile, prefix = "profile") {
   const field = (label, key, type = "text", value = profile[key] ?? "", attrs = "") =>
@@ -561,7 +592,7 @@ function macroMarkup(logs) {
     const coverage = nutrient.entryCount
       ? `${nutrient.knownCount}/${nutrient.entryCount} food records have a value`
       : "No food records";
-    return `<div class="nutrient-total nutrient-${nutrient.key}"><div class="macro-head"><span class="nutrient-icon">${iconMarkup(NUTRIENT_ICONS[nutrient.key])}</span><b>${nutrient.label}</b><span>${safe(amount)}</span></div><small class="muted">${coverage}</small></div>`;
+    return `<div class="nutrient-total nutrient-${nutrient.key}"><div class="macro-head">${nutrientInfoButton(nutrient)}<b>${safe(nutrient.label)}</b><span>${safe(amount)}</span></div><small class="muted">${safe(coverage)}</small></div>`;
   }).join("");
 }
 function nutrientDetailsMarkup(entries) {
@@ -569,7 +600,7 @@ function nutrientDetailsMarkup(entries) {
   if (!entries.length) return `<p class="muted">No foods logged in this period.</p>`;
   return `<div class="nutrient-table">${values.map(nutrient => {
     const total = nutrient.total === null ? "Not reported" : `${Number(nutrient.total.toFixed(2))} ${nutrient.unit} recorded`;
-    return `<div class="nutrient-row nutrient-${nutrient.group}"><strong><span class="nutrient-icon">${iconMarkup(NUTRIENT_ICONS[nutrient.key])}</span>${nutrient.label}</strong><span>${safe(total)}</span><small>${nutrient.knownCount}/${nutrient.entryCount} food records have values; missing is not zero.</small></div>`;
+    return `<div class="nutrient-row nutrient-${nutrient.group}"><strong>${nutrientInfoButton(nutrient)}${safe(nutrient.label)}</strong><span>${safe(total)}</span><small>${nutrient.knownCount}/${nutrient.entryCount} food records have values; missing is not zero.</small></div>`;
   }).join("")}</div>`;
 }
 function dietaryFocusMarkup() {
@@ -580,7 +611,7 @@ function dietaryFocusMarkup() {
   const summary = focus.map(key => {
     const nutrient = stats.find(item => item.key === key);
     const amount = nutrient.total === null ? "Not reported" : `${Number(nutrient.total.toFixed(1))} ${nutrient.unit}`;
-    return `<span class="nutrient-chip nutrient-${key}"><span class="nutrient-icon">${iconMarkup(NUTRIENT_ICONS[key])}</span><span>${nutrient.label}</span><b>${safe(amount)}</b></span>`;
+    return `<span class="nutrient-chip nutrient-${key}">${nutrientInfoButton(nutrient)}<span>${safe(nutrient.label)}</span><b>${safe(amount)}</b></span>`;
   }).join("");
   const message = pattern === "vegan"
     ? "For vegan eating, pay particular attention to reliable vitamin B12 sources and plan a varied diet. Claife tracks recorded values only; it cannot assess adequacy or recommend supplements."
@@ -813,7 +844,7 @@ function render() {
   $("#activity-day-label").textContent = `Activity logged ${day === today ? "today" : day > today ? "on this future day" : "on this day"}`;
   $("#walk-summary").textContent = todayWalks.length ? `${todayWalks.reduce((n, x) => n + x.distance, 0).toFixed(1)} km · ${Math.round(burned)} kcal` : "No walk logged";
   $("#activity-estimate").textContent = `${activity} · average ${Math.round(minutes)} walking minutes per day over the last 7 days.`;
-  $("#food-list").innerHTML = db.foods.length ? db.foods.map(food => `<article class="entry food-library-item">${foodIconMarkup(food)}<div class="entry-body"><strong>${safe(food.name)}</strong><small>${safe(foodCategory(food).label)} · ${food.calories == null ? "Energy not reported" : `${food.calories} kcal`} · ${nutrientCompleteness(food)} / 100 g${food.nutritionSource ? ` · ${safe(food.nutritionSource)}` : ""}${food.barcode ? ` · GTIN ${safe(food.barcode)}` : ""}${food.allergensKnown ? "" : " · allergen data unknown"}</small></div><div class="food-actions"><button type="button" class="text-button" data-edit-food="${safe(food.id)}" aria-label="Edit ${safe(food.name)}">Edit</button><button type="button" class="remove" data-delete-food="${safe(food.id)}" aria-label="Delete ${safe(food.name)}">×</button><button type="button" class="text-button" data-log-food="${safe(food.id)}" aria-label="Add ${safe(food.name)} to diary">＋</button></div></article>`).join("") : `<p class="muted">Add foods to build your diary.</p>`;
+  $("#food-list").innerHTML = db.foods.length ? db.foods.map(food => `<article class="entry food-library-item">${foodIconMarkup(food)}<div class="entry-body"><strong>${safe(food.name)}</strong><small>${safe(foodCategory(food).label)}${food.brand ? ` · ${safe(food.brand)}` : ""} · ${food.calories == null ? "Energy not reported" : `${food.calories} kcal`} · ${nutrientCompleteness(food)} / 100 g${food.nutritionSource ? ` · ${safe(food.nutritionSource)}` : ""}${food.barcode ? ` · GTIN ${safe(food.barcode)}` : ""}${food.allergensKnown ? "" : " · allergen data unknown"}</small></div><div class="food-actions"><button type="button" class="text-button" data-edit-food="${safe(food.id)}" aria-label="Edit ${safe(food.name)}">Edit</button><button type="button" class="remove" data-delete-food="${safe(food.id)}" aria-label="Delete ${safe(food.name)}">×</button><button type="button" class="text-button" data-log-food="${safe(food.id)}" aria-label="Add ${safe(food.name)} to diary">＋</button></div></article>`).join("") : `<p class="muted">Add foods to build your diary.</p>`;
   renderFoodPicker();
   $("#macro-summary").innerHTML = macroMarkup(logs);
   $("#home-macro-summary").innerHTML = macroMarkup(logs);
@@ -1201,6 +1232,10 @@ if (isAndroidWebView) {
 }
 function openDialog(id) {
   if (id === "food-picker-dialog") renderFoodPicker();
+  if (id === "walk-dialog") {
+    openWalkEditor();
+    return;
+  }
   if (id === "recipe-dialog") {
     recipeDraft = [];
     $("#recipe-form").reset();
@@ -1368,14 +1403,15 @@ $("#create-food").addEventListener("click", () => {
   openFoodEditor(null, true);
 });
 $("#scan-barcode").addEventListener("click", async () => {
+  showDialog(byId("barcode-dialog"));
+  const message = $("#barcode-message");
   if (window.AndroidBridge?.scanBarcode) {
     window.AndroidBridge.scanBarcode();
     return;
   }
-  showDialog(byId("barcode-dialog"));
-  const message = $("#barcode-message");
+  message.textContent = "Point the camera at a product barcode, or enter its code below.";
   if (!("BarcodeDetector" in window) || !navigator.mediaDevices?.getUserMedia) {
-    message.textContent = "Barcode scanning is not supported in this browser. Search saved foods or create a food instead.";
+    message.textContent = "Barcode scanning is not supported in this browser. Enter the code below or create a food instead.";
     return;
   }
   try {
@@ -1409,6 +1445,18 @@ $("#scan-barcode").addEventListener("click", async () => {
     message.textContent = error.name === "NotAllowedError" ? "Camera permission is needed to scan a barcode." : "Camera is unavailable. You can search or create the food instead.";
   }
 });
+$("#barcode-manual-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const input = event.currentTarget.elements.rawBarcode;
+  const code = String(input.value || "").trim();
+  if (!extractProductGtin(code)) {
+    toast("Enter a valid supported product barcode.");
+    input.focus();
+    return;
+  }
+  event.currentTarget.reset();
+  importBarcodeFood(code);
+});
 window.claifeReceiveBarcode = barcode => importBarcodeFood(barcode);
 window.claifeScannerUnavailable = () => toast("Camera permission is needed to scan a package barcode.");
 function stopBarcodeScanner() {
@@ -1418,6 +1466,7 @@ function stopBarcodeScanner() {
 }
 byId("barcode-dialog").addEventListener("close", stopBarcodeScanner);
 async function importBarcodeFood(barcode) {
+  if (byId("barcode-dialog").open) byId("barcode-dialog").close();
   const productCode = extractProductGtin(barcode);
   if (!productCode) {
     prepareManualFoodFromBarcode("", "No supported product barcode was found in that code.");
@@ -1426,7 +1475,7 @@ async function importBarcodeFood(barcode) {
   const existing = db.foods.find(food => food.barcode === productCode);
   if (existing) { openFoodAmount(existing); return; }
   try {
-    const response = await fetch(`https://world.openfoodfacts.org/api/v3/product/${encodeURIComponent(productCode)}.json?fields=product_name,nutriments,allergens_tags,ingredients_text,labels_tags`);
+    const response = await fetch(`https://world.openfoodfacts.org/api/v3/product/${encodeURIComponent(productCode)}.json?fields=product_name,brands,nutriments,allergens_tags,ingredients_text,labels_tags`);
     if (!response.ok) throw new Error("Food lookup failed.");
     const payload = await response.json();
     const product = payload.product;
@@ -1446,7 +1495,7 @@ async function importBarcodeFood(barcode) {
       return;
     }
     const food = {
-      id: crypto.randomUUID(), name: product.product_name, barcode: productCode,
+      id: crypto.randomUUID(), name: product.product_name, brand: product.brands || "", barcode: productCode,
       calories: rawCalories, density: 1, nutritionSource: "Open Food Facts (community data; verify package)",
       allergens, allergensKnown: allergens.length > 0, ingredientsText: product.ingredients_text || "", dietaryClass,
       ...productNutrients
@@ -1552,6 +1601,7 @@ $("#food-form").addEventListener("submit", e => {
   const allergens = String(f.get("allergens") || "").split(",").map(value => value.trim()).filter(Boolean);
   const food = {
     id: existing?.id || crypto.randomUUID(), name: String(f.get("name") || "").trim(),
+    brand: String(f.get("brand") || "").trim(),
     category: foodCategory({ category: f.get("category") }).id,
     icon: FOOD_ICONS.includes(f.get("icon")) ? String(f.get("icon")) : "",
     barcode: String(f.get("barcode") || "") || undefined, calories: optionalNumber(f.get("calories")),
@@ -1608,7 +1658,7 @@ function openDiaryEntry(entry) {
     const value = rawValue == null || rawValue === "" || !Number.isFinite(Number(rawValue))
       ? "Not reported"
       : `${Number(Number(rawValue).toFixed(2))} ${nutrient.unit}`;
-    return `<div class="nutrient-row"><strong>${safe(nutrient.label)}</strong><span>${safe(value)}</span></div>`;
+    return `<div class="nutrient-row"><strong>${nutrientInfoButton(nutrient)}${safe(nutrient.label)}</strong><span>${safe(value)}</span></div>`;
   }).join("");
   const allergens = Array.isArray(entry.allergens) ? entry.allergens.join(", ") : String(entry.allergens || "");
   const ingredients = String(entry.ingredientsText || "");
@@ -1654,6 +1704,20 @@ $("#walk-form").addEventListener("submit", e => {
   const form = e.currentTarget;
   const values = new FormData(form);
   const distance = Number(values.get("distance"));
+  const date = String(values.get("date") || "");
+  const existing = activeWalkId
+    ? db.walks.find(item => String(item.id) === activeWalkId)
+    : null;
+  if (activeWalkId && !existing) {
+    toast("This walk is no longer available to edit.");
+    byId("walk-dialog").close();
+    activeWalkId = null;
+    return;
+  }
+  if (!isValidDateKey(date)) {
+    toast("Enter a valid date for this walk.");
+    return;
+  }
   let estimate;
   try {
     estimate = walkingSessionEstimate(distance, values.get("duration"), values.get("slope"));
@@ -1663,17 +1727,41 @@ $("#walk-form").addEventListener("submit", e => {
     return;
   }
   const calories = walkCalories(db.profile.weight, distance, estimate.durationMinutes, estimate.elevationGainMeters);
-  db.walks.push({
-    id: crypto.randomUUID(), date: selectedDay(), distance,
+  const walk = {
+    ...existing,
+    id: existing?.id || crypto.randomUUID(), date, distance,
     duration: estimate.durationMinutes, durationEstimated: estimate.durationEstimated,
     slope: estimate.slopePercent, elevation: estimate.elevationGainMeters,
     steps: Number(values.get("steps") || 0), calories
-  });
+  };
+  if (existing) {
+    db.walks = db.walks.map(item => item === existing ? walk : item);
+  } else {
+    db.walks.push(walk);
+  }
+  const wasEditing = Boolean(existing);
+  activeWalkId = null;
   form.reset();
   updateWalkEstimatePreview();
   byId("walk-dialog").close();
   persist();
-  toast("Walk saved.");
+  toast(wasEditing ? "Walk updated." : "Walk saved.");
+});
+$("#delete-walk").addEventListener("click", () => {
+  if (activeWalkId == null) return;
+  const walk = db.walks.find(item => String(item.id) === activeWalkId);
+  if (!walk) {
+    toast("This walk is no longer available to delete.");
+    byId("walk-dialog").close();
+    activeWalkId = null;
+    return;
+  }
+  if (!window.confirm(`Delete the ${walk.distance} km walk from ${walk.date}?`)) return;
+  db.walks = db.walks.filter(item => String(item.id) !== activeWalkId);
+  activeWalkId = null;
+  byId("walk-dialog").close();
+  persist();
+  toast("Walk deleted.");
 });
 $("#profile-form").addEventListener("submit", e => {
   e.preventDefault(); const f = new FormData(e.currentTarget);
@@ -1791,6 +1879,38 @@ $("#clear-completed-shopping").addEventListener("click", () => {
   toast(`${completed} purchased ${completed === 1 ? "item removed" : "items removed"}.`);
 });
 document.addEventListener("click", e => {
+  const nutrientInfo = e.target.closest("[data-nutrient-info]");
+  if (nutrientInfo) {
+    const nutrient = NUTRIENTS.find(item => item.key === nutrientInfo.dataset.nutrientInfo);
+    if (!nutrient) return;
+    byId("nutrient-info-title").textContent = nutrient.label;
+    byId("nutrient-info-description").textContent = nutrient.info;
+    const source = byId("nutrient-info-source");
+    source.href = nutrient.source;
+    source.textContent = `Official information (${new URL(nutrient.source).hostname})`;
+    openDialog("nutrient-info-dialog");
+    return;
+  }
+  const diaryWalkDelete = e.target.closest("[data-delete-walk]");
+  if (diaryWalkDelete) {
+    const walk = db.walks.find(item => String(item.id) === String(diaryWalkDelete.dataset.deleteWalk));
+    if (!walk) {
+      toast("This walk is no longer available.");
+      return;
+    }
+    if (!window.confirm(`Delete the ${walk.distance} km walk from ${walk.date}?`)) return;
+    db.walks = db.walks.filter(item => String(item.id) !== String(walk.id));
+    persist();
+    toast("Walk deleted.");
+    return;
+  }
+  const diaryWalkEdit = e.target.closest("[data-edit-walk]");
+  if (diaryWalkEdit) {
+    const walk = db.walks.find(item => String(item.id) === String(diaryWalkEdit.dataset.editWalk));
+    if (walk) openWalkEditor(walk);
+    else toast("This walk is no longer available to edit.");
+    return;
+  }
   const deleteFood = e.target.closest("[data-delete-food]");
   if (deleteFood) {
     const food = db.foods.find(item => String(item.id) === String(deleteFood.dataset.deleteFood));

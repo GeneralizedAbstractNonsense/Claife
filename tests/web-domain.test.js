@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  NUTRIENTS,
   dailyCalorieTarget,
   projectWeightGoal,
   bodyMassIndex,
@@ -173,6 +174,32 @@ test("barcode nutrition maps macronutrients and converts labelled mineral units 
   assert.equal(openFoodFactsEnergy({ energy_100g: 4184, energy_unit: "kJ" }), 1000);
   assert.equal(openFoodFactsEnergy({ energy_100g: 250, energy_unit: "kcal" }), 250);
   assert.equal(openFoodFactsEnergy({ energy_100g: 250 }), null);
+});
+
+test("additional nutrients map from labelled product data and have official plain-language references", () => {
+  const mapped = openFoodFactsNutrients({
+    salt_100g: 0.8, salt_unit: "g",
+    "vitamin-b1_100g": 0.2, "vitamin-b1_unit": "mg",
+    "vitamin-k_100g": 12, "vitamin-k_unit": "µg",
+    copper_100g: 0.3, copper_unit: "mg",
+    "omega-3-fat_100g": 1.2, "omega-3-fat_unit": "g",
+    "alpha-linolenic-acid_100g": 0.7, "alpha-linolenic-acid_unit": "g",
+    "eicosapentaenoic-acid_100g": 0.2, "eicosapentaenoic-acid_unit": "g",
+    "docosahexaenoic-acid_100g": 0.15, "docosahexaenoic-acid_unit": "g",
+    "docosapentaenoic-acid_100g": 0.1, "docosapentaenoic-acid_unit": "g",
+    "omega-6-fat_100g": 2, "omega-6-fat_unit": "g"
+  });
+  assert.equal(mapped.salt, 0.8);
+  assert.equal(mapped.vitaminB1, 0.2);
+  assert.equal(mapped.vitaminK, 12);
+  assert.equal(mapped.copper, 0.3);
+  assert.equal(mapped.omega3, 1.2);
+  assert.equal(mapped.ala, 0.7);
+  assert.equal(mapped.epa, 0.2);
+  assert.equal(mapped.dha, 0.15);
+  assert.equal(mapped.dpa, 0.1);
+  assert.equal(mapped.omega6, 2);
+  assert.ok(NUTRIENTS.every(nutrient => nutrient.info && new URL(nutrient.source).hostname.endsWith(".gov")));
 });
 
 test("walking calorie estimate is net of resting energy and validates input", () => {

@@ -23,7 +23,7 @@ test("offline shell loads domain logic before the app and caches both scripts", 
   assert.match(serviceWorker, /"\.\/app\.js"/);
   assert.match(serviceWorker, /"\.\/icon-192\.png"/);
   assert.match(serviceWorker, /"\.\/apple-touch-icon\.png"/);
-  assert.match(serviceWorker, /claife-web-v13/);
+  assert.match(serviceWorker, /claife-web-v14/);
   assert.match(serviceWorker, /event\.request\.mode === "navigate"/);
 });
 
@@ -120,13 +120,34 @@ test("profile captures date of birth instead of asking for age", () => {
 
 test("barcode entry has an offline manual fallback and stores the scanned identifier", () => {
   assert.match(html, /name="barcode" type="hidden"/);
+  assert.match(html, /id="barcode-manual-form"[\s\S]*?name="rawBarcode"/);
   assert.match(app, /extractProductGtin\(barcode\)/);
   assert.match(app, /prepareManualFoodFromBarcode\(productCode/);
   assert.match(app, /Open Food Facts/);
 });
 
+test("foods expose a brand field and diary walks can be edited or deleted", () => {
+  const foodForm = html.match(/<dialog id="food-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  const walkForm = html.match(/<dialog id="walk-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  assert.match(foodForm, /name="brand"/);
+  assert.match(walkForm, /name="date" type="date"/);
+  assert.match(walkForm, /id="delete-walk"/);
+  assert.match(app, /data-edit-walk=/);
+  assert.match(app, /data-delete-walk=/);
+  assert.match(app, /activeWalkId/);
+});
+
+test("nutrient icons open source-linked plain-language information", () => {
+  assert.match(html, /id="nutrient-info-dialog"/);
+  assert.match(app, /data-nutrient-info=/);
+  assert.match(app, /nutrient\.info/);
+  assert.match(app, /nutrient\.source/);
+  assert.match(app, /new URL\(nutrient\.source\)\.hostname/);
+});
+
 test("period language and prediction are shown with a limitation notice", () => {
   assert.match(html, />Period<\/button>/);
+  assert.match(app, /calendar: \{ color: "#c6a9ec"/);
   assert.match(app, /Estimated next period window/);
   assert.match(app, /not a diagnosis or contraception advice/);
 });

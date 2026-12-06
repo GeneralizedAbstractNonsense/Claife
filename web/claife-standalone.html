@@ -76,6 +76,8 @@
 .library-details summary{cursor:pointer;color:var(--rose);font-weight:650;margin-bottom:12px}
 .library-details[open] #food-list{margin-top:14px}
 .entry-actions{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.walk-diary-heading{margin:12px 2px 0}
+.walk-diary-item .entry-actions{margin-left:auto}
 .meal-group{overflow:hidden;border:1px solid var(--line);border-radius:18px;background:var(--low)}
 .meal-group>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:12px 16px;cursor:pointer;list-style:none}
 .meal-group>summary::-webkit-details-marker{display:none}
@@ -94,6 +96,7 @@
 .food-source-list dd:empty::after{content:"Not recorded";color:var(--muted)}
 .picker-dialog{max-height:88dvh}
 .picker-actions,.dialog-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dialog-actions{margin-top:12px}
 .picker-list{max-height:30dvh;overflow:auto}
 .ingredient-grams{width:88px;margin:0;font-size:11px}
 .ingredient-grams input{padding:9px}
@@ -108,6 +111,13 @@
 .nutrient-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .nutrient-row strong,.nutrient-row span{font-size:13px}
 .nutrient-row small{grid-column:1/-1;color:var(--muted);font-size:11px}
+.nutrient-icon-button{display:inline-grid;flex:0 0 30px;width:30px;height:30px;min-height:30px;place-items:center;padding:0;border:0;border-radius:10px;background:transparent}
+.nutrient-icon-button:hover{background:rgba(255,255,255,.07)}
+.nutrient-icon-button:focus-visible{outline-offset:1px}
+.nutrient-icon-button .nutrient-icon{pointer-events:none}
+#barcode-manual-form{align-items:end;gap:10px}
+#barcode-manual-form label{flex:1;margin:8px 0}
+#barcode-manual-form .button{margin-bottom:8px}
 .install-help ol{padding-left:22px}
 .segmented{display:flex;gap:5px;padding:4px;border:1px solid var(--line);border-radius:18px;background:var(--mid)}
 .segmented button{flex:1;min-width:0;padding:10px;border:0;border-radius:14px;background:transparent;color:var(--muted)}
@@ -926,7 +936,8 @@ body{background:var(--bg)}
   border:1px solid var(--line);
   border-radius:14px;
 }
-.nutrient-chip .nutrient-icon{grid-row:span 2}
+.nutrient-chip .nutrient-icon-button{grid-row:span 2}
+.nutrient-chip .nutrient-icon-button .nutrient-icon{grid-row:auto}
 .nutrient-chip>span:nth-child(2){color:var(--muted);font-size:11px}
 .nutrient-chip b{font-size:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .period-summary{gap:9px;margin-top:15px}
@@ -1423,6 +1434,7 @@ html.android-webview .food-browser-dialog[open]{display:flex!important;overflow:
         <dl class="food-source-list"><div><dt>GTIN / barcode</dt><dd id="food-barcode-value"></dd></div><div><dt>Nutrition data source</dt><dd id="food-source-value"></dd></div><div><dt>Ingredients from product record</dt><dd id="food-ingredients-value"></dd></div><div><dt>Allergens from product record</dt><dd id="food-allergens-value"></dd></div></dl>
       </details>
       <label>Name<input name="name" required></label>
+      <label>Brand (optional)<input name="brand" maxlength="100"></label>
       <div class="form-grid food-metadata-grid">
         <label>Category<select name="category"><option value="vegetables">Vegetables & greens</option><option value="fruit">Fruit</option><option value="proteins">Legumes & proteins</option><option value="grains">Grains, pasta & rice</option><option value="dairy">Dairy & alternatives</option><option value="herbs">Herbs & spices</option><option value="condiments">Sauces, spreads & condiments</option><option value="sweets">Sweets & flours</option><option value="beverages">Drinks</option><option value="snacks">Snacks</option><option value="other" selected>Other</option></select></label>
         <label>Product icon<select name="icon"><option value="" selected>Use category icon</option><option value="leaf">Leaf</option><option value="fruit">Fruit</option><option value="beans">Legumes</option><option value="egg">Protein</option><option value="grain">Grains</option><option value="milk">Dairy</option><option value="herb">Herbs</option><option value="jar">Condiments</option><option value="cake">Sweets</option><option value="cup">Drinks</option><option value="nuts">Nuts</option><option value="bowl">Prepared food</option><option value="plate">General</option></select></label>
@@ -1437,8 +1449,8 @@ html.android-webview .food-browser-dialog[open]{display:flex!important;overflow:
   </dialog>
   <dialog id="food-amount-dialog"><form method="dialog" id="food-amount-form"><div class="dialog-head"><button type="button" class="icon-button dialog-close" aria-label="Back">←</button><h2 id="food-amount-title">Add food</h2></div><p id="food-amount-info" class="muted"></p><label>Amount (g)<input name="grams" type="number" min=".1" step="any" value="100" required></label><label>Meal<select name="meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select></label><details class="optional-details"><summary>Add meal times (optional)</summary><div class="form-grid"><label>Start time<input name="mealStartTime" type="time"></label><label>End time<input name="mealEndTime" type="time"></label></div></details><button class="button full" type="submit">Add to diary</button></form></dialog>
   <dialog id="diary-entry-dialog"><form id="diary-entry-form"><div class="dialog-head"><h2 id="diary-entry-title">Food diary entry</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><p id="diary-entry-info" class="muted"></p><label>Quantity (g)<input name="grams" type="number" min=".1" step="any" required></label><details id="diary-entry-source" class="optional-details" hidden><summary>Product details</summary><dl class="food-source-list"><div><dt>GTIN / barcode</dt><dd id="diary-entry-barcode"></dd></div><div><dt>Nutrition data source</dt><dd id="diary-entry-source-value"></dd></div><div><dt>Ingredients</dt><dd id="diary-entry-ingredients"></dd></div><div><dt>Allergens</dt><dd id="diary-entry-allergens"></dd></div></dl></details><h3>Nutrition for this portion</h3><div id="diary-entry-nutrients" class="nutrient-table"></div><div class="dialog-actions"><button type="button" class="text-button" id="delete-diary-entry">Remove from diary</button><button type="submit" class="button">Save quantity</button></div></form></dialog>
-  <dialog id="barcode-dialog"><div class="dialog-head"><h2>Scan package</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><video id="barcode-video" playsinline></video><p class="muted" id="barcode-message">Point the camera at a product barcode.</p></dialog>
-  <dialog id="walk-dialog"><form method="dialog" id="walk-form"><div class="dialog-head"><h2>Log a walk</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><div class="form-grid"><label>Distance (km)<input name="distance" type="number" min=".01" step="any" required></label><label>Duration (min, optional)<input name="duration" type="number" min="1" step="any" placeholder="Estimate from distance"></label><label>Average slope (%; optional)<input name="slope" type="number" min="0" max="20" step=".1" value=".5"></label><label>Steps (optional)<input name="steps" type="number" min="0" step="1" value="0"></label></div><p class="muted small" id="walk-estimate-preview" aria-live="polite">If omitted, duration is estimated at 12 min/km. The 0.5% slope is a modest urban estimate for Rome/Guidonia, not a route measurement; adjust it to match your route. Calorie values are estimates.</p><button class="button full" type="submit">Save activity</button></form></dialog>
+  <dialog id="barcode-dialog"><div class="dialog-head"><h2>Scan package</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><video id="barcode-video" playsinline></video><p class="muted" id="barcode-message">Point the camera at a product barcode, or enter its code below.</p><form id="barcode-manual-form" class="inline-form"><label>Enter barcode manually<input name="rawBarcode" type="text" inputmode="numeric" autocomplete="off" placeholder="Product barcode" required></label><button class="button" type="submit">Use code</button></form></dialog>
+  <dialog id="walk-dialog"><form method="dialog" id="walk-form"><div class="dialog-head"><h2 id="walk-dialog-title">Log a walk</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><label>Date<input name="date" type="date" required></label><div class="form-grid"><label>Distance (km)<input name="distance" type="number" min=".01" step="any" required></label><label>Duration (min, optional)<input name="duration" type="number" min="1" step="any" placeholder="Estimate from distance"></label><label>Average slope (%; optional)<input name="slope" type="number" min="0" max="20" step=".1" value=".5"></label><label>Steps (optional)<input name="steps" type="number" min="0" step="1" value="0"></label></div><p class="muted small" id="walk-estimate-preview" aria-live="polite">If omitted, duration is estimated at 12 min/km. The 0.5% slope is a modest urban estimate for Rome/Guidonia, not a route measurement; adjust it to match your route. Calorie values are estimates.</p><div class="dialog-actions"><button class="text-button" id="delete-walk" type="button" hidden>Delete walk</button><button class="button" id="save-walk" type="submit">Save activity</button></div></form></dialog>
   <dialog id="profile-dialog"><form method="dialog" id="profile-form"><div class="dialog-head"><h2>Profile and goals</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><section class="profile-form-section"><h3><span class="section-icon" data-app-icon="person"></span> Personal details</h3><div class="form-grid"><label>Your name<input name="name" maxlength="60"></label><label>Date of birth<input name="dateOfBirth" type="date" required></label><label>Optional equation coefficient<select name="sex"><option value="">Not selected</option><option value="female">Female Mifflin coefficient</option><option value="male">Male Mifflin coefficient</option><option value="other">Other / no estimate</option></select></label></div></section><section class="profile-form-section"><h3><span class="section-icon" data-app-icon="scale"></span> Measurements</h3><div class="form-grid"><label>Height (cm)<input name="height" type="number" min="100" step="any" required></label><label>Weight (kg)<input name="weight" type="number" min="25" step="any" required></label><p class="profile-bmi-preview" id="profile-bmi-preview" aria-live="polite"></p></div></section><section class="profile-form-section"><h3><span class="section-icon" data-app-icon="target"></span> Goal</h3><div class="form-grid"><label id="profile-target-field">Target weight (kg)<input name="target" type="number" min="25" step="any"></label><label>Goal<select name="plan"><option value="maintain">Maintain current weight</option><option value="lose">Lose weight gradually</option><option value="manual">Set calorie target manually</option></select></label><label id="profile-limit-field">Daily calorie target<input name="limit" type="number" min="1" value="1800"></label></div></section><p class="muted">Your age is calculated from your date of birth on this device. The Mifflin coefficient is an optional input to a population equation, not gender identity. Hormone or intersex status does not automatically change it. Adult-only estimate; discuss clinical decisions with a qualified professional.</p><p id="profile-goal-help" class="muted" aria-live="polite"></p><button class="button full" type="submit">Save profile</button></form></dialog>
   <dialog id="weight-dialog"><form method="dialog" id="weight-form"><div class="dialog-head"><h2>Log weight</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><label>Weight (kg)<input name="weight" type="number" min="25" step="any" required></label><button class="button full" type="submit">Save</button></form></dialog>
   <dialog id="med-dialog"><form method="dialog" id="med-form"><div class="dialog-head"><h2>Medication reminder</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><label>Medicine or vitamin<input name="name" required></label><div class="form-grid"><label>Dosage<input name="dosage" required></label><label>Frequency<input name="frequency" value="Daily" required></label></div><button class="button full" type="submit">Save reminder</button></form></dialog>
@@ -1455,41 +1467,64 @@ html.android-webview .food-browser-dialog[open]{display:flex!important;overflow:
     <ul class="bmi-range-list"><li><strong>Below 18.5</strong><span>Below the adult reference range</span></li><li><strong>18.5–24.9</strong><span>Within the adult reference range</span></li><li><strong>25–29.9</strong><span>Above the adult reference range</span></li><li><strong>30 and above</strong><span>Higher adult screening range</span></li></ul>
     <p class="muted">These population ranges do not account for muscle mass, body-fat distribution, pregnancy, age-related changes, or individual health history. Adult ranges do not apply to people under 18; their growth is assessed using age- and sex-specific references. Ask a qualified clinician how to interpret your result.</p>
   </dialog>
+  <dialog id="nutrient-info-dialog" class="nutrient-info-dialog">
+    <div class="dialog-head"><h2 id="nutrient-info-title"></h2><button type="button" class="icon-button dialog-close" aria-label="Close nutrient information">×</button></div>
+    <p id="nutrient-info-description"></p>
+    <p class="muted">This is general information, not personalised nutrition or medical advice.</p>
+    <a id="nutrient-info-source" href="" target="_blank" rel="noopener noreferrer"></a>
+  </dialog>
   <div class="toast" id="toast" role="status"></div>
   <script>
 (() => {
   const DAY_MS = 24 * 60 * 60 * 1000;
   const NUTRIENTS = Object.freeze([
-    { key: "calories", label: "Energy", unit: "kcal", group: "energy" },
-    { key: "protein", label: "Protein", unit: "g", group: "macro" },
-    { key: "carbs", label: "Carbohydrate", unit: "g", group: "macro" },
-    { key: "fat", label: "Total fat", unit: "g", group: "macro" },
-    { key: "fiber", label: "Fibre", unit: "g", group: "macro" },
-    { key: "saturatedFat", label: "Saturated fat", unit: "g", group: "other" },
-    { key: "sugars", label: "Sugars", unit: "g", group: "other" },
-    { key: "sodium", label: "Sodium", unit: "mg", group: "other" },
-    { key: "potassium", label: "Potassium", unit: "mg", group: "mineral" },
-    { key: "calcium", label: "Calcium", unit: "mg", group: "mineral" },
-    { key: "iron", label: "Iron", unit: "mg", group: "mineral" },
-    { key: "magnesium", label: "Magnesium", unit: "mg", group: "mineral" },
-    { key: "zinc", label: "Zinc", unit: "mg", group: "mineral" },
-    { key: "iodine", label: "Iodine", unit: "µg", group: "mineral" },
-    { key: "selenium", label: "Selenium", unit: "µg", group: "mineral" },
-    { key: "vitaminA", label: "Vitamin A", unit: "µg", group: "vitamin" },
-    { key: "vitaminC", label: "Vitamin C", unit: "mg", group: "vitamin" },
-    { key: "vitaminD", label: "Vitamin D", unit: "µg", group: "vitamin" },
-    { key: "vitaminE", label: "Vitamin E", unit: "mg", group: "vitamin" },
-    { key: "vitaminB12", label: "Vitamin B12", unit: "µg", group: "vitamin" },
-    { key: "folate", label: "Folate", unit: "µg", group: "vitamin" }
+    { key: "calories", label: "Energy", unit: "kcal", group: "energy", info: "Calories estimate the energy food provides to the body.", source: "https://www.fda.gov/food/nutrition-facts-label/whats-nutrition-facts-label" },
+    { key: "protein", label: "Protein", unit: "g", group: "macro", info: "Protein supplies amino acids the body uses to build and repair tissues and make many working molecules.", source: "https://medlineplus.gov/proteins.html" },
+    { key: "carbs", label: "Carbohydrate", unit: "g", group: "macro", info: "Carbohydrates are a major source of energy; the body breaks many of them down into glucose.", source: "https://medlineplus.gov/carbohydrates.html" },
+    { key: "fat", label: "Total fat", unit: "g", group: "macro", info: "Dietary fat provides energy, helps absorb some vitamins, and supplies essential fatty acids.", source: "https://medlineplus.gov/dietaryfats.html" },
+    { key: "fiber", label: "Fibre", unit: "g", group: "macro", info: "Fibre is the part of plant foods the body does not fully digest; it supports bowel function and can help with fullness.", source: "https://medlineplus.gov/ency/article/002470.htm" },
+    { key: "saturatedFat", label: "Saturated fat", unit: "g", group: "other", info: "Saturated fat is one type of dietary fat. Food labels report it separately because the kind of fat matters as well as the total amount.", source: "https://medlineplus.gov/dietaryfats.html" },
+    { key: "sugars", label: "Sugars", unit: "g", group: "other", info: "Sugars are carbohydrates. Nutrition labels may include naturally occurring and added sugars; this field records the value supplied by the food source.", source: "https://www.fda.gov/food/nutrition-facts-label/added-sugars-nutrition-facts-label" },
+    { key: "salt", label: "Salt", unit: "g", group: "other", info: "Salt is sodium chloride. It is related to, but not the same measurement as, sodium; do not add or compare the two as if their units were identical.", source: "https://ods.od.nih.gov/factsheets/Sodium-HealthProfessional/" },
+    { key: "sodium", label: "Sodium", unit: "mg", group: "other", info: "Sodium is a mineral in salt and many foods. The body needs it for fluid balance and nerve and muscle function.", source: "https://ods.od.nih.gov/factsheets/Sodium-HealthProfessional/" },
+    { key: "potassium", label: "Potassium", unit: "mg", group: "mineral", info: "Potassium helps nerves and muscles work and helps maintain fluid balance in cells.", source: "https://ods.od.nih.gov/factsheets/Potassium-HealthProfessional/" },
+    { key: "calcium", label: "Calcium", unit: "mg", group: "mineral", info: "Calcium builds and maintains bones and teeth and is also needed for muscle movement and nerve messages.", source: "https://ods.od.nih.gov/factsheets/Calcium-HealthProfessional/" },
+    { key: "iron", label: "Iron", unit: "mg", group: "mineral", info: "Iron helps the body make haemoglobin, which carries oxygen in red blood cells.", source: "https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/" },
+    { key: "magnesium", label: "Magnesium", unit: "mg", group: "mineral", info: "Magnesium supports normal muscle and nerve function and is used in many processes that make energy and build proteins.", source: "https://ods.od.nih.gov/factsheets/Magnesium-HealthProfessional/" },
+    { key: "zinc", label: "Zinc", unit: "mg", group: "mineral", info: "Zinc supports immune function, wound healing, and the making of DNA and proteins.", source: "https://ods.od.nih.gov/factsheets/Zinc-HealthProfessional/" },
+    { key: "iodine", label: "Iodine", unit: "µg", group: "mineral", info: "The body uses iodine to make thyroid hormones, which help regulate growth and how the body uses energy.", source: "https://ods.od.nih.gov/factsheets/Iodine-HealthProfessional/" },
+    { key: "selenium", label: "Selenium", unit: "µg", group: "mineral", info: "Selenium is needed for thyroid hormone metabolism and helps protect cells as part of antioxidant enzymes.", source: "https://ods.od.nih.gov/factsheets/Selenium-HealthProfessional/" },
+    { key: "copper", label: "Copper", unit: "mg", group: "mineral", info: "Copper helps the body make energy, connective tissue, and blood vessels, and supports the nervous and immune systems.", source: "https://ods.od.nih.gov/factsheets/Copper-HealthProfessional/" },
+    { key: "vitaminA", label: "Vitamin A", unit: "µg", group: "vitamin", info: "Vitamin A supports vision, the immune system, and normal growth and development.", source: "https://ods.od.nih.gov/factsheets/VitaminA-HealthProfessional/" },
+    { key: "vitaminC", label: "Vitamin C", unit: "mg", group: "vitamin", info: "Vitamin C helps make collagen, supports wound healing, and helps the body absorb iron from plant foods.", source: "https://ods.od.nih.gov/factsheets/VitaminC-HealthProfessional/" },
+    { key: "vitaminD", label: "Vitamin D", unit: "µg", group: "vitamin", info: "Vitamin D helps the body absorb calcium and supports bones, muscles, nerves, and immune function.", source: "https://ods.od.nih.gov/factsheets/VitaminD-HealthProfessional/" },
+    { key: "vitaminE", label: "Vitamin E", unit: "mg", group: "vitamin", info: "Vitamin E acts as an antioxidant, helping protect cells from damage.", source: "https://ods.od.nih.gov/factsheets/VitaminE-HealthProfessional/" },
+    { key: "vitaminK", label: "Vitamin K", unit: "µg", group: "vitamin", info: "Vitamin K is needed to make proteins involved in blood clotting and bone health.", source: "https://ods.od.nih.gov/factsheets/VitaminK-HealthProfessional/" },
+    { key: "vitaminB1", label: "Vitamin B1 (thiamin)", unit: "mg", group: "vitamin", info: "Thiamin helps turn food into energy and supports normal growth and the function of cells.", source: "https://ods.od.nih.gov/factsheets/Thiamin-HealthProfessional/" },
+    { key: "vitaminB2", label: "Vitamin B2 (riboflavin)", unit: "mg", group: "vitamin", info: "Riboflavin helps the body use food for energy and supports normal cell function and growth.", source: "https://ods.od.nih.gov/factsheets/Riboflavin-HealthProfessional/" },
+    { key: "vitaminB3", label: "Vitamin B3 (niacin)", unit: "mg", group: "vitamin", info: "Niacin helps the body turn food into energy and supports normal cell function.", source: "https://ods.od.nih.gov/factsheets/Niacin-HealthProfessional/" },
+    { key: "vitaminB6", label: "Vitamin B6", unit: "mg", group: "vitamin", info: "Vitamin B6 is involved in many enzyme reactions, including protein metabolism, and supports immune and nervous-system function.", source: "https://ods.od.nih.gov/factsheets/VitaminB6-HealthProfessional/" },
+    { key: "folate", label: "Folate (vitamin B9)", unit: "µg", group: "vitamin", info: "Folate is needed to make DNA and for cell division. It is especially important during periods of rapid growth.", source: "https://ods.od.nih.gov/factsheets/Folate-HealthProfessional/" },
+    { key: "vitaminB12", label: "Vitamin B12", unit: "µg", group: "vitamin", info: "Vitamin B12 helps keep blood and nerve cells healthy and helps make DNA.", source: "https://ods.od.nih.gov/factsheets/VitaminB12-HealthProfessional/" },
+    { key: "omega3", label: "Omega-3", unit: "g", group: "other", info: "Omega-3 is a family of fats. The body uses them in cell membranes; ALA is essential, while EPA and DHA occur in foods such as fish and seafood.", source: "https://ods.od.nih.gov/factsheets/Omega3FattyAcids-HealthProfessional/" },
+    { key: "ala", label: "ALA (omega-3)", unit: "g", group: "other", info: "Alpha-linolenic acid (ALA) is an essential plant-based omega-3 fat. The body can convert only small amounts of it to EPA and DHA.", source: "https://ods.od.nih.gov/factsheets/Omega3FattyAcids-HealthProfessional/" },
+    { key: "epa", label: "EPA (omega-3)", unit: "g", group: "other", info: "Eicosapentaenoic acid (EPA) is a long-chain omega-3 fat found mainly in seafood and is used in cell membranes and signalling molecules.", source: "https://ods.od.nih.gov/factsheets/Omega3FattyAcids-HealthProfessional/" },
+    { key: "dha", label: "DHA (omega-3)", unit: "g", group: "other", info: "Docosahexaenoic acid (DHA) is a long-chain omega-3 fat and an important component of cell membranes, especially in the brain and retina.", source: "https://ods.od.nih.gov/factsheets/Omega3FattyAcids-HealthProfessional/" },
+    { key: "dpa", label: "DPA (omega-3)", unit: "g", group: "other", info: "Docosapentaenoic acid (DPA) is a long-chain omega-3 fatty acid. It is part of the omega-3 family; its amount is not a measure of overall diet quality.", source: "https://ods.od.nih.gov/factsheets/Omega3FattyAcids-HealthProfessional/" },
+    { key: "omega6", label: "Omega-6", unit: "g", group: "other", info: "Omega-6 is a family of fats. Linoleic acid is essential, and the body uses omega-6 fats in cell membranes and other normal processes.", source: "https://medlineplus.gov/dietaryfats.html" }
   ]);
   const MICRONUTRIENTS = Object.freeze(NUTRIENTS.filter(item => ["mineral", "vitamin"].includes(item.group)));
   const OPEN_FOOD_FACTS_KEYS = Object.freeze({
     protein: "proteins", carbs: "carbohydrates", fat: "fat", fiber: "fiber",
-    saturatedFat: "saturated-fat", sugars: "sugars", sodium: "sodium",
+    saturatedFat: "saturated-fat", sugars: "sugars", salt: "salt", sodium: "sodium",
     potassium: "potassium", calcium: "calcium", iron: "iron", magnesium: "magnesium",
     zinc: "zinc", iodine: "iodine", selenium: "selenium", vitaminA: "vitamin-a",
     vitaminC: "vitamin-c", vitaminD: "vitamin-d", vitaminE: "vitamin-e",
-    vitaminB12: "vitamin-b12", folate: "folates"
+    vitaminK: "vitamin-k", vitaminB1: "vitamin-b1", vitaminB2: "vitamin-b2",
+    vitaminB3: "vitamin-b3", vitaminB6: "vitamin-b6", vitaminB12: "vitamin-b12", folate: "folates",
+    copper: "copper", omega3: "omega-3-fat", ala: "alpha-linolenic-acid",
+    epa: "eicosapentaenoic-acid", dha: "docosahexaenoic-acid",
+    dpa: "docosapentaenoic-acid", omega6: "omega-6-fat"
   });
 
   function dateOrdinal(value) {
@@ -2122,7 +2157,7 @@ const APP_ICON_SHAPES = Object.freeze({
   citrus: { color: "#f3a45e", path: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z", detail: "M12 5v14m-7-7h14m-12-5 10 10m0-10L7 17" },
   sun: { color: "#f3ca6d", path: "M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z", detail: "M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" },
   molecule: { color: "#bd9be8", path: "M7 6a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Zm10 7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Zm-6-9a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z", detail: "m9 10 6 4m-3-8 3 5" },
-  calendar: { color: "#79b8df", path: "M5 4h14a2 2 0 0 1 2 2v13H3V6a2 2 0 0 1 2-2Z", detail: "M7 2v4m10-4v4M3 9h18m-14 4h.1m4 0h.1m4 0h.1m-8 3h.1m4 0h.1m4 0h.1" },
+  calendar: { color: "#c6a9ec", path: "M5 4h14a2 2 0 0 1 2 2v13H3V6a2 2 0 0 1 2-2Z", detail: "M7 2v4m10-4v4M3 9h18m-14 4h.1m4 0h.1m4 0h.1m-8 3h.1m4 0h.1m4 0h.1" },
   chart: { color: "#b69ae8", path: "M4 19V5h2v12h14v2H4Z", detail: "m8 14 3-4 3 2 4-5" },
   target: { color: "#e793a8", path: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z", detail: "M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" },
   scale: { color: "#91a9dc", path: "M4 5h16v3H4V5Zm2 3v12h12V8", detail: "M12 10l-3 4m3-4 3 4m-3-4v4" },
@@ -2144,10 +2179,12 @@ const FOOD_CATEGORIES = Object.freeze([
 const FOOD_ICONS = Object.freeze(["leaf", "fruit", "beans", "egg", "grain", "milk", "herb", "jar", "cake", "cup", "nuts", "bowl", "plate"]);
 const NUTRIENT_ICONS = Object.freeze({
   calories: "flame", protein: "strength", carbs: "grain", fat: "avocado", fiber: "leaf",
-  saturatedFat: "butter", sugars: "honey", sodium: "salt", potassium: "banana", calcium: "bone",
+  saturatedFat: "butter", sugars: "honey", salt: "salt", sodium: "salt", potassium: "banana", calcium: "bone",
   iron: "drop", magnesium: "spark", zinc: "shield", iodine: "wave", selenium: "spark",
   vitaminA: "carrot", vitaminC: "citrus", vitaminD: "sun", vitaminE: "nuts",
-  vitaminB12: "molecule", folate: "herb"
+  vitaminK: "herb", vitaminB1: "molecule", vitaminB2: "molecule", vitaminB3: "molecule",
+  vitaminB6: "molecule", vitaminB12: "molecule", folate: "herb", copper: "molecule",
+  omega3: "wave", omega6: "wave", ala: "wave", epa: "wave", dha: "wave", dpa: "wave"
 });
 const iconMarkup = (name, className = "") => {
   const icon = APP_ICON_SHAPES[name] || APP_ICON_SHAPES.plate;
@@ -2329,6 +2366,7 @@ let editingFoodId = null;
 let foodEditorReturnsToPicker = false;
 let activeFoodCategory = "all";
 let activeDiaryEntryId = null;
+let activeWalkId = null;
 let mealDraft = [];
 const expandedMeals = new Set();
 let barcodeStream = null;
@@ -2400,6 +2438,23 @@ function updateWalkEstimatePreview() {
     $("#walk-estimate-preview").textContent = "Enter a positive distance and duration, and a slope from 0 to 20%.";
   }
 }
+function openWalkEditor(walk = null) {
+  const form = $("#walk-form");
+  form.reset();
+  activeWalkId = walk ? String(walk.id) : null;
+  byId("walk-dialog-title").textContent = walk ? "Edit walk" : "Log a walk";
+  byId("save-walk").textContent = walk ? "Save changes" : "Save activity";
+  byId("delete-walk").hidden = !walk;
+  form.elements.date.value = walk?.date || selectedDay();
+  if (walk) {
+    form.elements.distance.value = walk.distance ?? "";
+    form.elements.duration.value = walk.durationEstimated ? "" : walk.duration ?? "";
+    form.elements.slope.value = walk.slope ?? 0.5;
+    form.elements.steps.value = walk.steps ?? 0;
+  }
+  updateWalkEstimatePreview();
+  showDialog(byId("walk-dialog"));
+}
 function renderDayStrip() {
   const strip = $("#day-strip");
   if (!strip) return;
@@ -2439,7 +2494,7 @@ function renderFoodPicker() {
   const foodGroups = FOOD_CATEGORIES.map(category => {
     const foods = foodsToShow.filter(food => foodCategory(food).id === category.id);
     if (!foods.length) return "";
-    return `<section class="food-category-section" aria-labelledby="food-category-${category.id}"><h3 id="food-category-${category.id}">${iconMarkup(category.icon)}${safe(category.label)}<small>${foods.length}</small></h3><div class="stack">${foods.map(food => `<article class="entry food-browser-item">${foodIconMarkup(food)}<div class="entry-body"><strong>${safe(food.name)}</strong><small>${food.calories == null ? "Energy not reported" : `${Math.round(food.calories)} kcal / 100 g`} · ${nutrientCompleteness(food)}${food.nutritionSource ? ` · ${safe(food.nutritionSource)}` : ""}${food.barcode ? ` · GTIN ${safe(food.barcode)}` : ""}</small></div><div class="food-actions"><button type="button" class="text-button" data-edit-food="${safe(food.id)}" aria-label="Edit ${safe(food.name)}">Edit</button><button type="button" class="remove" data-delete-food="${safe(food.id)}" aria-label="Delete ${safe(food.name)}">×</button><button type="button" class="text-button" data-select-food="${safe(food.id)}" aria-label="Add ${safe(food.name)} to diary">＋</button></div></article>`).join("")}</div></section>`;
+    return `<section class="food-category-section" aria-labelledby="food-category-${category.id}"><h3 id="food-category-${category.id}">${iconMarkup(category.icon)}${safe(category.label)}<small>${foods.length}</small></h3><div class="stack">${foods.map(food => `<article class="entry food-browser-item">${foodIconMarkup(food)}<div class="entry-body"><strong>${safe(food.name)}</strong><small>${food.calories == null ? "Energy not reported" : `${Math.round(food.calories)} kcal / 100 g`} · ${nutrientCompleteness(food)}${food.brand ? ` · ${safe(food.brand)}` : ""}${food.nutritionSource ? ` · ${safe(food.nutritionSource)}` : ""}${food.barcode ? ` · GTIN ${safe(food.barcode)}` : ""}</small></div><div class="food-actions"><button type="button" class="text-button" data-edit-food="${safe(food.id)}" aria-label="Edit ${safe(food.name)}">Edit</button><button type="button" class="remove" data-delete-food="${safe(food.id)}" aria-label="Delete ${safe(food.name)}">×</button><button type="button" class="text-button" data-select-food="${safe(food.id)}" aria-label="Add ${safe(food.name)} to diary">＋</button></div></article>`).join("")}</div></section>`;
   }).join("");
   const matchingRecipes = activeFoodCategory === "all"
     ? db.recipes.filter(recipe => normalizedText(recipe.name).includes(query))
@@ -2488,7 +2543,8 @@ function startMealBuilder() {
   showDialog(byId("meal-builder-dialog"));
 }
 function renderDiary(logs) {
-  if (!logs.length) return `<article class="compact muted">Nothing logged for this day yet. Use + Food to add an item.</article>`;
+  const walks = db.walks.filter(walk => walk.date === selectedDay());
+  if (!logs.length && !walks.length) return `<article class="compact muted">Nothing logged for this day yet. Use + Food to add an item.</article>`;
   const grouped = new Map();
   for (const entry of logs) {
     const meal = String(entry.meal || "Other");
@@ -2496,7 +2552,7 @@ function renderDiary(logs) {
     grouped.get(meal).push(entry);
   }
   const mealOrder = ["Breakfast", "Lunch", "Dinner", "Snack"];
-  return [...grouped.entries()]
+  const foodDiaryMarkup = [...grouped.entries()]
     .sort(([left], [right]) => {
       const leftIndex = mealOrder.indexOf(left), rightIndex = mealOrder.indexOf(right);
       return (leftIndex < 0 ? mealOrder.length : leftIndex) -
@@ -2513,6 +2569,16 @@ function renderDiary(logs) {
         return `<button type="button" class="entry diary-item" data-edit-log="${safe(entry.id)}" aria-label="Review ${safe(entry.name)}, ${safe(entry.grams)} grams"><span class="entry-body"><strong>${safe(entry.name)}</strong><small>${safe(entry.grams)} g · ${entry.calories == null ? "Energy not reported" : `${Math.round(entry.calories)} kcal`}${times}</small></span><span class="diary-item-chevron" aria-hidden="true">›</span></button>`;
       }).join("")}</div></details>`;
     }).join("");
+  const walkEntries = walks.length
+    ? `<div class="section-heading walk-diary-heading"><h3>Walks</h3></div>${walks.map(walk =>
+      `<article class="entry walk-diary-item"><div class="entry-body"><strong>Walk · ${safe(walk.distance)} km</strong><small>${Math.round(Number(walk.duration) || 0)} min${walk.durationEstimated ? " estimated" : ""} · ${Math.round(Number(walk.calories) || 0)} kcal${walk.steps ? ` · ${safe(walk.steps)} steps` : ""}</small></div><div class="entry-actions"><button type="button" class="text-button" data-edit-walk="${safe(walk.id)}" aria-label="Edit walk ${safe(walk.distance)} km">Edit</button><button type="button" class="remove" data-delete-walk="${safe(walk.id)}" aria-label="Delete walk ${safe(walk.distance)} km">×</button></div></article>`
+    ).join("")}`
+    : "";
+  return `${logs.length ? foodDiaryMarkup : ""}${walkEntries}`;
+}
+function nutrientInfoButton(nutrient) {
+  const icon = NUTRIENT_ICONS[nutrient.key] || "molecule";
+  return `<button type="button" class="nutrient-icon-button" data-nutrient-info="${safe(nutrient.key)}" aria-label="Learn about ${safe(nutrient.label)}" aria-haspopup="dialog"><span class="nutrient-icon">${iconMarkup(icon)}</span></button>`;
 }
 function clinicalProfileMarkup(profile, prefix = "profile") {
   const field = (label, key, type = "text", value = profile[key] ?? "", attrs = "") =>
@@ -2632,7 +2698,7 @@ function macroMarkup(logs) {
     const coverage = nutrient.entryCount
       ? `${nutrient.knownCount}/${nutrient.entryCount} food records have a value`
       : "No food records";
-    return `<div class="nutrient-total nutrient-${nutrient.key}"><div class="macro-head"><span class="nutrient-icon">${iconMarkup(NUTRIENT_ICONS[nutrient.key])}</span><b>${nutrient.label}</b><span>${safe(amount)}</span></div><small class="muted">${coverage}</small></div>`;
+    return `<div class="nutrient-total nutrient-${nutrient.key}"><div class="macro-head">${nutrientInfoButton(nutrient)}<b>${safe(nutrient.label)}</b><span>${safe(amount)}</span></div><small class="muted">${safe(coverage)}</small></div>`;
   }).join("");
 }
 function nutrientDetailsMarkup(entries) {
@@ -2640,7 +2706,7 @@ function nutrientDetailsMarkup(entries) {
   if (!entries.length) return `<p class="muted">No foods logged in this period.</p>`;
   return `<div class="nutrient-table">${values.map(nutrient => {
     const total = nutrient.total === null ? "Not reported" : `${Number(nutrient.total.toFixed(2))} ${nutrient.unit} recorded`;
-    return `<div class="nutrient-row nutrient-${nutrient.group}"><strong><span class="nutrient-icon">${iconMarkup(NUTRIENT_ICONS[nutrient.key])}</span>${nutrient.label}</strong><span>${safe(total)}</span><small>${nutrient.knownCount}/${nutrient.entryCount} food records have values; missing is not zero.</small></div>`;
+    return `<div class="nutrient-row nutrient-${nutrient.group}"><strong>${nutrientInfoButton(nutrient)}${safe(nutrient.label)}</strong><span>${safe(total)}</span><small>${nutrient.knownCount}/${nutrient.entryCount} food records have values; missing is not zero.</small></div>`;
   }).join("")}</div>`;
 }
 function dietaryFocusMarkup() {
@@ -2651,7 +2717,7 @@ function dietaryFocusMarkup() {
   const summary = focus.map(key => {
     const nutrient = stats.find(item => item.key === key);
     const amount = nutrient.total === null ? "Not reported" : `${Number(nutrient.total.toFixed(1))} ${nutrient.unit}`;
-    return `<span class="nutrient-chip nutrient-${key}"><span class="nutrient-icon">${iconMarkup(NUTRIENT_ICONS[key])}</span><span>${nutrient.label}</span><b>${safe(amount)}</b></span>`;
+    return `<span class="nutrient-chip nutrient-${key}">${nutrientInfoButton(nutrient)}<span>${safe(nutrient.label)}</span><b>${safe(amount)}</b></span>`;
   }).join("");
   const message = pattern === "vegan"
     ? "For vegan eating, pay particular attention to reliable vitamin B12 sources and plan a varied diet. Claife tracks recorded values only; it cannot assess adequacy or recommend supplements."
@@ -2884,7 +2950,7 @@ function render() {
   $("#activity-day-label").textContent = `Activity logged ${day === today ? "today" : day > today ? "on this future day" : "on this day"}`;
   $("#walk-summary").textContent = todayWalks.length ? `${todayWalks.reduce((n, x) => n + x.distance, 0).toFixed(1)} km · ${Math.round(burned)} kcal` : "No walk logged";
   $("#activity-estimate").textContent = `${activity} · average ${Math.round(minutes)} walking minutes per day over the last 7 days.`;
-  $("#food-list").innerHTML = db.foods.length ? db.foods.map(food => `<article class="entry food-library-item">${foodIconMarkup(food)}<div class="entry-body"><strong>${safe(food.name)}</strong><small>${safe(foodCategory(food).label)} · ${food.calories == null ? "Energy not reported" : `${food.calories} kcal`} · ${nutrientCompleteness(food)} / 100 g${food.nutritionSource ? ` · ${safe(food.nutritionSource)}` : ""}${food.barcode ? ` · GTIN ${safe(food.barcode)}` : ""}${food.allergensKnown ? "" : " · allergen data unknown"}</small></div><div class="food-actions"><button type="button" class="text-button" data-edit-food="${safe(food.id)}" aria-label="Edit ${safe(food.name)}">Edit</button><button type="button" class="remove" data-delete-food="${safe(food.id)}" aria-label="Delete ${safe(food.name)}">×</button><button type="button" class="text-button" data-log-food="${safe(food.id)}" aria-label="Add ${safe(food.name)} to diary">＋</button></div></article>`).join("") : `<p class="muted">Add foods to build your diary.</p>`;
+  $("#food-list").innerHTML = db.foods.length ? db.foods.map(food => `<article class="entry food-library-item">${foodIconMarkup(food)}<div class="entry-body"><strong>${safe(food.name)}</strong><small>${safe(foodCategory(food).label)}${food.brand ? ` · ${safe(food.brand)}` : ""} · ${food.calories == null ? "Energy not reported" : `${food.calories} kcal`} · ${nutrientCompleteness(food)} / 100 g${food.nutritionSource ? ` · ${safe(food.nutritionSource)}` : ""}${food.barcode ? ` · GTIN ${safe(food.barcode)}` : ""}${food.allergensKnown ? "" : " · allergen data unknown"}</small></div><div class="food-actions"><button type="button" class="text-button" data-edit-food="${safe(food.id)}" aria-label="Edit ${safe(food.name)}">Edit</button><button type="button" class="remove" data-delete-food="${safe(food.id)}" aria-label="Delete ${safe(food.name)}">×</button><button type="button" class="text-button" data-log-food="${safe(food.id)}" aria-label="Add ${safe(food.name)} to diary">＋</button></div></article>`).join("") : `<p class="muted">Add foods to build your diary.</p>`;
   renderFoodPicker();
   $("#macro-summary").innerHTML = macroMarkup(logs);
   $("#home-macro-summary").innerHTML = macroMarkup(logs);
@@ -3272,6 +3338,10 @@ if (isAndroidWebView) {
 }
 function openDialog(id) {
   if (id === "food-picker-dialog") renderFoodPicker();
+  if (id === "walk-dialog") {
+    openWalkEditor();
+    return;
+  }
   if (id === "recipe-dialog") {
     recipeDraft = [];
     $("#recipe-form").reset();
@@ -3439,14 +3509,15 @@ $("#create-food").addEventListener("click", () => {
   openFoodEditor(null, true);
 });
 $("#scan-barcode").addEventListener("click", async () => {
+  showDialog(byId("barcode-dialog"));
+  const message = $("#barcode-message");
   if (window.AndroidBridge?.scanBarcode) {
     window.AndroidBridge.scanBarcode();
     return;
   }
-  showDialog(byId("barcode-dialog"));
-  const message = $("#barcode-message");
+  message.textContent = "Point the camera at a product barcode, or enter its code below.";
   if (!("BarcodeDetector" in window) || !navigator.mediaDevices?.getUserMedia) {
-    message.textContent = "Barcode scanning is not supported in this browser. Search saved foods or create a food instead.";
+    message.textContent = "Barcode scanning is not supported in this browser. Enter the code below or create a food instead.";
     return;
   }
   try {
@@ -3480,6 +3551,18 @@ $("#scan-barcode").addEventListener("click", async () => {
     message.textContent = error.name === "NotAllowedError" ? "Camera permission is needed to scan a barcode." : "Camera is unavailable. You can search or create the food instead.";
   }
 });
+$("#barcode-manual-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const input = event.currentTarget.elements.rawBarcode;
+  const code = String(input.value || "").trim();
+  if (!extractProductGtin(code)) {
+    toast("Enter a valid supported product barcode.");
+    input.focus();
+    return;
+  }
+  event.currentTarget.reset();
+  importBarcodeFood(code);
+});
 window.claifeReceiveBarcode = barcode => importBarcodeFood(barcode);
 window.claifeScannerUnavailable = () => toast("Camera permission is needed to scan a package barcode.");
 function stopBarcodeScanner() {
@@ -3489,6 +3572,7 @@ function stopBarcodeScanner() {
 }
 byId("barcode-dialog").addEventListener("close", stopBarcodeScanner);
 async function importBarcodeFood(barcode) {
+  if (byId("barcode-dialog").open) byId("barcode-dialog").close();
   const productCode = extractProductGtin(barcode);
   if (!productCode) {
     prepareManualFoodFromBarcode("", "No supported product barcode was found in that code.");
@@ -3497,7 +3581,7 @@ async function importBarcodeFood(barcode) {
   const existing = db.foods.find(food => food.barcode === productCode);
   if (existing) { openFoodAmount(existing); return; }
   try {
-    const response = await fetch(`https://world.openfoodfacts.org/api/v3/product/${encodeURIComponent(productCode)}.json?fields=product_name,nutriments,allergens_tags,ingredients_text,labels_tags`);
+    const response = await fetch(`https://world.openfoodfacts.org/api/v3/product/${encodeURIComponent(productCode)}.json?fields=product_name,brands,nutriments,allergens_tags,ingredients_text,labels_tags`);
     if (!response.ok) throw new Error("Food lookup failed.");
     const payload = await response.json();
     const product = payload.product;
@@ -3517,7 +3601,7 @@ async function importBarcodeFood(barcode) {
       return;
     }
     const food = {
-      id: crypto.randomUUID(), name: product.product_name, barcode: productCode,
+      id: crypto.randomUUID(), name: product.product_name, brand: product.brands || "", barcode: productCode,
       calories: rawCalories, density: 1, nutritionSource: "Open Food Facts (community data; verify package)",
       allergens, allergensKnown: allergens.length > 0, ingredientsText: product.ingredients_text || "", dietaryClass,
       ...productNutrients
@@ -3623,6 +3707,7 @@ $("#food-form").addEventListener("submit", e => {
   const allergens = String(f.get("allergens") || "").split(",").map(value => value.trim()).filter(Boolean);
   const food = {
     id: existing?.id || crypto.randomUUID(), name: String(f.get("name") || "").trim(),
+    brand: String(f.get("brand") || "").trim(),
     category: foodCategory({ category: f.get("category") }).id,
     icon: FOOD_ICONS.includes(f.get("icon")) ? String(f.get("icon")) : "",
     barcode: String(f.get("barcode") || "") || undefined, calories: optionalNumber(f.get("calories")),
@@ -3679,7 +3764,7 @@ function openDiaryEntry(entry) {
     const value = rawValue == null || rawValue === "" || !Number.isFinite(Number(rawValue))
       ? "Not reported"
       : `${Number(Number(rawValue).toFixed(2))} ${nutrient.unit}`;
-    return `<div class="nutrient-row"><strong>${safe(nutrient.label)}</strong><span>${safe(value)}</span></div>`;
+    return `<div class="nutrient-row"><strong>${nutrientInfoButton(nutrient)}${safe(nutrient.label)}</strong><span>${safe(value)}</span></div>`;
   }).join("");
   const allergens = Array.isArray(entry.allergens) ? entry.allergens.join(", ") : String(entry.allergens || "");
   const ingredients = String(entry.ingredientsText || "");
@@ -3725,6 +3810,20 @@ $("#walk-form").addEventListener("submit", e => {
   const form = e.currentTarget;
   const values = new FormData(form);
   const distance = Number(values.get("distance"));
+  const date = String(values.get("date") || "");
+  const existing = activeWalkId
+    ? db.walks.find(item => String(item.id) === activeWalkId)
+    : null;
+  if (activeWalkId && !existing) {
+    toast("This walk is no longer available to edit.");
+    byId("walk-dialog").close();
+    activeWalkId = null;
+    return;
+  }
+  if (!isValidDateKey(date)) {
+    toast("Enter a valid date for this walk.");
+    return;
+  }
   let estimate;
   try {
     estimate = walkingSessionEstimate(distance, values.get("duration"), values.get("slope"));
@@ -3734,17 +3833,41 @@ $("#walk-form").addEventListener("submit", e => {
     return;
   }
   const calories = walkCalories(db.profile.weight, distance, estimate.durationMinutes, estimate.elevationGainMeters);
-  db.walks.push({
-    id: crypto.randomUUID(), date: selectedDay(), distance,
+  const walk = {
+    ...existing,
+    id: existing?.id || crypto.randomUUID(), date, distance,
     duration: estimate.durationMinutes, durationEstimated: estimate.durationEstimated,
     slope: estimate.slopePercent, elevation: estimate.elevationGainMeters,
     steps: Number(values.get("steps") || 0), calories
-  });
+  };
+  if (existing) {
+    db.walks = db.walks.map(item => item === existing ? walk : item);
+  } else {
+    db.walks.push(walk);
+  }
+  const wasEditing = Boolean(existing);
+  activeWalkId = null;
   form.reset();
   updateWalkEstimatePreview();
   byId("walk-dialog").close();
   persist();
-  toast("Walk saved.");
+  toast(wasEditing ? "Walk updated." : "Walk saved.");
+});
+$("#delete-walk").addEventListener("click", () => {
+  if (activeWalkId == null) return;
+  const walk = db.walks.find(item => String(item.id) === activeWalkId);
+  if (!walk) {
+    toast("This walk is no longer available to delete.");
+    byId("walk-dialog").close();
+    activeWalkId = null;
+    return;
+  }
+  if (!window.confirm(`Delete the ${walk.distance} km walk from ${walk.date}?`)) return;
+  db.walks = db.walks.filter(item => String(item.id) !== activeWalkId);
+  activeWalkId = null;
+  byId("walk-dialog").close();
+  persist();
+  toast("Walk deleted.");
 });
 $("#profile-form").addEventListener("submit", e => {
   e.preventDefault(); const f = new FormData(e.currentTarget);
@@ -3862,6 +3985,38 @@ $("#clear-completed-shopping").addEventListener("click", () => {
   toast(`${completed} purchased ${completed === 1 ? "item removed" : "items removed"}.`);
 });
 document.addEventListener("click", e => {
+  const nutrientInfo = e.target.closest("[data-nutrient-info]");
+  if (nutrientInfo) {
+    const nutrient = NUTRIENTS.find(item => item.key === nutrientInfo.dataset.nutrientInfo);
+    if (!nutrient) return;
+    byId("nutrient-info-title").textContent = nutrient.label;
+    byId("nutrient-info-description").textContent = nutrient.info;
+    const source = byId("nutrient-info-source");
+    source.href = nutrient.source;
+    source.textContent = `Official information (${new URL(nutrient.source).hostname})`;
+    openDialog("nutrient-info-dialog");
+    return;
+  }
+  const diaryWalkDelete = e.target.closest("[data-delete-walk]");
+  if (diaryWalkDelete) {
+    const walk = db.walks.find(item => String(item.id) === String(diaryWalkDelete.dataset.deleteWalk));
+    if (!walk) {
+      toast("This walk is no longer available.");
+      return;
+    }
+    if (!window.confirm(`Delete the ${walk.distance} km walk from ${walk.date}?`)) return;
+    db.walks = db.walks.filter(item => String(item.id) !== String(walk.id));
+    persist();
+    toast("Walk deleted.");
+    return;
+  }
+  const diaryWalkEdit = e.target.closest("[data-edit-walk]");
+  if (diaryWalkEdit) {
+    const walk = db.walks.find(item => String(item.id) === String(diaryWalkEdit.dataset.editWalk));
+    if (walk) openWalkEditor(walk);
+    else toast("This walk is no longer available to edit.");
+    return;
+  }
   const deleteFood = e.target.closest("[data-delete-food]");
   if (deleteFood) {
     const food = db.foods.find(item => String(item.id) === String(deleteFood.dataset.deleteFood));
