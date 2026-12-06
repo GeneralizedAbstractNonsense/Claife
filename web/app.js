@@ -58,18 +58,48 @@ const APP_ICON_SHAPES = Object.freeze({
   person: { color: "#c5a5e8", path: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0H5Z" }
 });
 const FOOD_CATEGORIES = Object.freeze([
-  { id: "vegetables", label: "Vegetables & greens", icon: "leaf" },
-  { id: "fruit", label: "Fruit", icon: "fruit" },
-  { id: "proteins", label: "Legumes & proteins", icon: "beans" },
-  { id: "grains", label: "Grains, pasta & rice", icon: "grain" },
-  { id: "dairy", label: "Dairy & alternatives", icon: "milk" },
-  { id: "herbs", label: "Herbs & spices", icon: "herb" },
-  { id: "condiments", label: "Sauces, spreads & condiments", icon: "jar" },
-  { id: "sweets", label: "Sweets & flours", icon: "cake" },
-  { id: "beverages", label: "Drinks", icon: "cup" },
-  { id: "snacks", label: "Snacks", icon: "nuts" },
-  { id: "other", label: "Other", icon: "plate" }
+  { id: "vegetables", label: "Vegetables", icon: "leaf", subcategories: [
+    { id: "base-roots", label: "Base vegetables & roots", icon: "carrot" },
+    { id: "fresh-quick", label: "Fresh or quick-cook vegetables", icon: "leaf" }
+  ] },
+  { id: "fruit-fats", label: "Fruit & plant fats", icon: "fruit", subcategories: [
+    { id: "fresh-fruit", label: "Fresh fruit", icon: "fruit" },
+    { id: "citrus", label: "Citrus for juice & zest", icon: "citrus" },
+    { id: "nuts-seeds-fats", label: "Nuts, seeds & plant fats", icon: "nuts" }
+  ] },
+  { id: "protein-sources", label: "Protein sources (plant & animal)", icon: "beans", subcategories: [
+    { id: "legumes", label: "Legumes", icon: "beans" },
+    { id: "plant-proteins", label: "Processed plant proteins", icon: "bowl" },
+    { id: "dairy-eggs", label: "Dairy & eggs", icon: "milk" },
+    { id: "fish", label: "Fish", icon: "wave" },
+    { id: "red-meat", label: "Red meat", icon: "strength" },
+    { id: "white-meat", label: "White meat", icon: "egg" }
+  ] },
+  { id: "grains-pasta", label: "Grains, pasta & starchy foods", icon: "grain", subcategories: [
+    { id: "pasta-rice", label: "Pasta & rice", icon: "grain" },
+    { id: "bakery-bases", label: "Bakery & ready-made bases", icon: "cake" },
+    { id: "flours-grains", label: "Flours & whole grains", icon: "grain" }
+  ] },
+  { id: "savory-pantry", label: "Savory pantry: oils, sauces & seasonings", icon: "jar", subcategories: [
+    { id: "cooking-fats", label: "Cooking fats", icon: "butter" },
+    { id: "tomato-products", label: "Tomato products", icon: "fruit" },
+    { id: "sauces-spreads", label: "Sauces & spreads", icon: "jar" },
+    { id: "other-pantry", label: "Other pantry", icon: "plate" }
+  ] },
+  { id: "herbs-spices", label: "Herbs & spices", icon: "herb", subcategories: [
+    { id: "fresh-dried-herbs", label: "Fresh & dried herbs", icon: "herb" },
+    { id: "spices", label: "Spices", icon: "spark" }
+  ] },
+  { id: "sweets-treats", label: "Baking, sweeteners & treats", icon: "cake", subcategories: [
+    { id: "baking", label: "Baking ingredients", icon: "honey" },
+    { id: "spreads-preserves", label: "Spreads & preserves", icon: "jar" },
+    { id: "candy-snacks", label: "Candy & snacks", icon: "nuts" }
+  ] },
+  { id: "beverages", label: "Drinks", icon: "cup", subcategories: [
+    { id: "drinks", label: "Drinks", icon: "cup" }
+  ] }
 ]);
+const IDEAL_FOOD_GROUPS = window.ClaifeFoodGroups;
 const FOOD_ICONS = Object.freeze(["leaf", "fruit", "beans", "egg", "grain", "milk", "herb", "jar", "cake", "cup", "nuts", "bowl", "plate"]);
 const NUTRIENT_ICONS = Object.freeze({
   calories: "flame", protein: "strength", carbs: "grain", fat: "avocado", fiber: "leaf",
@@ -150,8 +180,25 @@ const toast = (message) => { const el = $("#toast"); el.textContent = message; e
 const byId = (id) => document.getElementById(id);
 const selectedDay = () => db.selectedDate || today;
 function foodCategory(food) {
-  return FOOD_CATEGORIES.find(category => category.id === food?.category) || FOOD_CATEGORIES[FOOD_CATEGORIES.length - 1];
+  const legacyCategories = {
+    fruit: "fruit-fats", proteins: "protein-sources", dairy: "protein-sources",
+    grains: "grains-pasta", condiments: "savory-pantry", herbs: "herbs-spices",
+    sweets: "sweets-treats", snacks: "fruit-fats", other: "savory-pantry"
+  };
+  return FOOD_CATEGORIES.find(category => category.id === (legacyCategories[food?.category] || food?.category)) || FOOD_CATEGORIES[0];
 }
+function foodSubcategory(food) {
+  const category = foodCategory(food);
+  const legacySubcategories = {
+    vegetables: "fresh-quick", fruit: "fresh-fruit", proteins: "legumes", dairy: "dairy-eggs",
+    grains: "pasta-rice", condiments: "sauces-spreads", herbs: "fresh-dried-herbs",
+    sweets: "baking", beverages: "drinks", snacks: "nuts-seeds-fats", other: "other-pantry"
+  };
+  const id = food?.subcategory || legacySubcategories[food?.category];
+  return category.subcategories.find(subcategory => subcategory.id === id) || category.subcategories[0];
+}
+const idealFoodGroup = id => IDEAL_FOOD_GROUPS.find(group => group.id === id);
+const idealFoodGroupLabel = id => idealFoodGroup(id)?.label || "Ideal food group";
 function foodIcon(food) {
   return FOOD_ICONS.includes(food?.icon) ? food.icon : foodCategory(food).icon;
 }
@@ -179,6 +226,81 @@ function nutrientFieldsMarkup() {
   return NUTRIENTS.filter(nutrient => ["other", "mineral", "vitamin"].includes(nutrient.group))
     .map(nutrient => `<label>${safe(nutrient.label)} (${safe(nutrient.unit)}/100 g)<input name="nutrient-${safe(nutrient.key)}" type="number" min="0" step="any"></label>`)
     .join("");
+}
+function updateFoodSubcategoryOptions(selectedId = "") {
+  const form = $("#food-form");
+  const category = FOOD_CATEGORIES.find(item => item.id === form.elements.category.value) || FOOD_CATEGORIES[0];
+  form.elements.subcategory.innerHTML = category.subcategories.map(subcategory =>
+    `<option value="${safe(subcategory.id)}">${safe(subcategory.label)}</option>`
+  ).join("");
+  form.elements.subcategory.value = category.subcategories.some(item => item.id === selectedId)
+    ? selectedId
+    : category.subcategories[0].id;
+  $("#food-category-icon").innerHTML = iconMarkup(category.icon);
+  const subcategory = category.subcategories.find(item => item.id === form.elements.subcategory.value);
+  $("#food-subcategory-icon").innerHTML = iconMarkup(subcategory.icon);
+}
+function renderFoodTaxonomyFields() {
+  const form = $("#food-form");
+  form.elements.category.innerHTML = `<option value="" selected disabled>Choose a category</option>${FOOD_CATEGORIES.map(category =>
+    `<option value="${safe(category.id)}">${safe(category.label)}</option>`
+  ).join("")}`;
+  const selectedGroups = FOOD_CATEGORIES.map(category => {
+    const groups = IDEAL_FOOD_GROUPS.filter(group => group.category === category.id);
+    return groups.length
+      ? `<optgroup label="${safe(category.label)}">${groups.map(group =>
+        `<option value="${safe(group.id)}">${safe(group.label)}</option>`
+      ).join("")}</optgroup>`
+      : "";
+  }).join("");
+  form.elements.idealGroupId.innerHTML = `<option value="">No ideal group</option>${selectedGroups}`;
+  updateFoodSubcategoryOptions(form.elements.subcategory.value);
+}
+function foodFormNutrientField(form, key) {
+  const name = ["calories", "protein", "carbs", "fat", "fiber"].includes(key)
+    ? key
+    : `nutrient-${key}`;
+  return form.elements.namedItem(name);
+}
+function foodFormNutrients(form) {
+  return Object.fromEntries(NUTRIENTS.map(nutrient => {
+    const value = foodFormNutrientField(form, nutrient.key)?.value;
+    return [nutrient.key, value == null || value === "" ? null : Number(value)];
+  }));
+}
+function renderFoodGroupSummary(form) {
+  const group = idealFoodGroup(form.elements.idealGroupId.value);
+  const summary = $("#food-group-summary");
+  if (!group) {
+    summary.innerHTML = `<p class="muted">Choose an ideal food group to fill blank nutrient fields from an official USDA reference. Existing product values are never overwritten.</p>`;
+    return;
+  }
+  const inherited = [...foodEditorInheritedNutrients].map(key => NUTRIENTS.find(item => item.key === key)?.label).filter(Boolean);
+  summary.innerHTML = `<p>${iconMarkup(group.icon)} <strong>${safe(group.label)}</strong></p><p class="muted">${inherited.length
+    ? `Using ${inherited.join(", ")} from this ideal profile where the brand did not report a value.`
+    : "No group values were needed; product-reported values are retained."}</p><a href="${safe(group.source)}" target="_blank" rel="noopener noreferrer">${safe(group.sourceDataset)}: ${safe(group.sourceName)} (${safe(group.sourceFdcId)})</a>`;
+}
+function applyFoodGroupToForm(form, group) {
+  for (const key of foodEditorInheritedNutrients) {
+    const field = foodFormNutrientField(form, key);
+    if (field) field.value = "";
+  }
+  foodEditorInheritedNutrients.clear();
+  if (!group) {
+    form.elements.idealSource.value = "";
+    renderFoodGroupSummary(form);
+    return;
+  }
+  form.elements.category.value = group.category;
+  updateFoodSubcategoryOptions(group.subcategory);
+  form.elements.idealSource.value = `${group.sourceDataset} · FDC ${group.sourceFdcId}`;
+  const fallback = window.ClaifeDomain.applyIdealFoodFallback(foodFormNutrients(form), group);
+  for (const key of fallback.inheritedNutrients) {
+    const field = foodFormNutrientField(form, key);
+    if (field && field.value === "") field.value = String(fallback[key]);
+    foodEditorInheritedNutrients.add(key);
+  }
+  renderFoodGroupSummary(form);
 }
 function scaledNutrients(food, factor) {
   return Object.fromEntries(NUTRIENTS.filter(nutrient => nutrient.group !== "energy").map(nutrient => {
@@ -258,7 +380,10 @@ let pendingRecipe = null;
 let recipeDraft = [];
 let editingFoodId = null;
 let foodEditorReturnsToPicker = false;
+let foodEditorNextAction = null;
+let foodEditorInheritedNutrients = new Set();
 let activeFoodCategory = "all";
+let activeFoodSubcategory = "all";
 let activeDiaryEntryId = null;
 let activeWalkId = null;
 let mealDraft = [];
@@ -382,13 +507,29 @@ function renderFoodPicker() {
     `<button type="button" class="food-category-filter${activeFoodCategory === "all" ? " selected" : ""}" data-food-category-filter="all" aria-pressed="${activeFoodCategory === "all"}">All <small>${matchingFoods.length}</small></button>`,
     ...FOOD_CATEGORIES.map(category => `<button type="button" class="food-category-filter${activeFoodCategory === category.id ? " selected" : ""}" data-food-category-filter="${category.id}" aria-pressed="${activeFoodCategory === category.id}">${iconMarkup(category.icon)}${safe(category.label)} <small>${categoryCounts.get(category.id)}</small></button>`)
   ].join("");
+  const selectedCategory = FOOD_CATEGORIES.find(category => category.id === activeFoodCategory);
+  const subcategoryFilters = selectedCategory
+    ? `<div class="food-subcategory-filters" role="group" aria-label="${safe(selectedCategory.label)} subcategories"><button type="button" class="food-subcategory-filter${activeFoodSubcategory === "all" ? " selected" : ""}" data-food-subcategory-filter="all" aria-pressed="${activeFoodSubcategory === "all"}">All</button>${selectedCategory.subcategories.map(subcategory => {
+      const count = matchingFoods.filter(food =>
+        foodCategory(food).id === selectedCategory.id && foodSubcategory(food).id === subcategory.id
+      ).length;
+      return `<button type="button" class="food-subcategory-filter${activeFoodSubcategory === subcategory.id ? " selected" : ""}" data-food-subcategory-filter="${subcategory.id}" aria-pressed="${activeFoodSubcategory === subcategory.id}">${iconMarkup(subcategory.icon)}${safe(subcategory.label)} <small>${count}</small></button>`;
+    }).join("")}</div>`
+    : "";
+  byId("food-browser-subcategories").innerHTML = subcategoryFilters;
   const foodsToShow = activeFoodCategory === "all"
     ? matchingFoods
-    : matchingFoods.filter(food => foodCategory(food).id === activeFoodCategory);
+    : matchingFoods.filter(food => foodCategory(food).id === activeFoodCategory &&
+      (activeFoodSubcategory === "all" || foodSubcategory(food).id === activeFoodSubcategory));
   const foodGroups = FOOD_CATEGORIES.map(category => {
     const foods = foodsToShow.filter(food => foodCategory(food).id === category.id);
     if (!foods.length) return "";
-    return `<section class="food-category-section" aria-labelledby="food-category-${category.id}"><h3 id="food-category-${category.id}">${iconMarkup(category.icon)}${safe(category.label)}<small>${foods.length}</small></h3><div class="stack">${foods.map(food => `<article class="entry food-browser-item">${foodIconMarkup(food)}<div class="entry-body"><strong>${safe(food.name)}</strong><small>${food.calories == null ? "Energy not reported" : `${Math.round(food.calories)} kcal / 100 g`} · ${nutrientCompleteness(food)}${food.brand ? ` · ${safe(food.brand)}` : ""}${food.nutritionSource ? ` · ${safe(food.nutritionSource)}` : ""}${food.barcode ? ` · GTIN ${safe(food.barcode)}` : ""}</small></div><div class="food-actions"><button type="button" class="text-button" data-edit-food="${safe(food.id)}" aria-label="Edit ${safe(food.name)}">Edit</button><button type="button" class="remove" data-delete-food="${safe(food.id)}" aria-label="Delete ${safe(food.name)}">×</button><button type="button" class="text-button" data-select-food="${safe(food.id)}" aria-label="Add ${safe(food.name)} to diary">＋</button></div></article>`).join("")}</div></section>`;
+    const subcategorySections = category.subcategories.map(subcategory => {
+      const subcategoryFoods = foods.filter(food => foodSubcategory(food).id === subcategory.id);
+      if (!subcategoryFoods.length) return "";
+      return `<div class="food-subcategory-section"><h4>${iconMarkup(subcategory.icon)}${safe(subcategory.label)}<small>${subcategoryFoods.length}</small></h4><div class="stack">${subcategoryFoods.map(food => `<article class="entry food-browser-item">${foodIconMarkup(food)}<div class="entry-body"><strong>${safe(food.name)}</strong><small>${food.calories == null ? "Energy not reported" : `${Math.round(food.calories)} kcal / 100 g`} · ${nutrientCompleteness(food)}${food.brand ? ` · ${safe(food.brand)}` : ""}${food.idealGroupId ? ` · ${safe(idealFoodGroupLabel(food.idealGroupId))} reference group` : ""}${food.inheritedNutrients?.length ? ` · ${food.inheritedNutrients.length} values from group` : ""}${food.nutritionSource ? ` · ${safe(food.nutritionSource)}` : ""}${food.barcode ? ` · GTIN ${safe(food.barcode)}` : ""}</small></div><div class="food-actions"><button type="button" class="text-button" data-edit-food="${safe(food.id)}" aria-label="Edit ${safe(food.name)}">Edit</button><button type="button" class="remove" data-delete-food="${safe(food.id)}" aria-label="Delete ${safe(food.name)}">×</button><button type="button" class="text-button" data-select-food="${safe(food.id)}" aria-label="Add ${safe(food.name)} to diary">＋</button></div></article>`).join("")}</div></div>`;
+    }).join("");
+    return `<section class="food-category-section" aria-labelledby="food-category-${category.id}"><h3 id="food-category-${category.id}">${iconMarkup(category.icon)}${safe(category.label)}<small>${foods.length}</small></h3>${subcategorySections}</section>`;
   }).join("");
   const matchingRecipes = activeFoodCategory === "all"
     ? db.recipes.filter(recipe => normalizedText(recipe.name).includes(query))
@@ -1334,6 +1475,13 @@ $("#food-browser-categories").addEventListener("click", event => {
   const filter = event.target.closest("[data-food-category-filter]");
   if (!filter) return;
   activeFoodCategory = filter.dataset.foodCategoryFilter;
+  activeFoodSubcategory = "all";
+  renderFoodPicker();
+});
+$("#food-browser-subcategories").addEventListener("click", event => {
+  const filter = event.target.closest("[data-food-subcategory-filter]");
+  if (!filter) return;
+  activeFoodSubcategory = filter.dataset.foodSubcategoryFilter;
   renderFoodPicker();
 });
 $("#meal-food-search").addEventListener("input", renderMealBuilderFoods);
@@ -1500,9 +1648,8 @@ async function importBarcodeFood(barcode) {
       allergens, allergensKnown: allergens.length > 0, ingredientsText: product.ingredients_text || "", dietaryClass,
       ...productNutrients
     };
-    db.foods.push(food);
-    persist();
-    openFoodAmount(food);
+    openFoodEditor(food, false);
+    foodEditorNextAction = "amount";
   } catch (error) {
     console.error("Open Food Facts product lookup failed.", error);
     prepareManualFoodFromBarcode(productCode, "Could not look up this code. Enter the package label values; the food will be saved locally.");
@@ -1517,6 +1664,7 @@ function prepareManualFoodFromBarcode(barcode, message) {
   const form = $("#food-form");
   form.elements.barcode.value = barcode;
   form.elements.nutritionSource.value = barcode ? "Package label / barcode lookup" : "Package label";
+  foodEditorNextAction = barcode ? "amount" : null;
   updateFoodSourceDetails({
     barcode,
     nutritionSource: form.elements.nutritionSource.value
@@ -1532,7 +1680,10 @@ function openFoodAmount(food) {
   if (!confirmFoodUse([food])) return;
   pendingFood = food;
   $("#food-amount-title").textContent = `Add ${food.name}`;
-  $("#food-amount-info").textContent = `${food.nutritionSource || "Source not recorded"} · ${nutrientCompleteness(food)} · ${food.calories == null ? "Energy not reported" : "Energy reported"}. Always verify package ingredients and nutrition values; online data is not guaranteed accurate.`;
+  const groupNote = idealFoodGroup(food.idealGroupId)
+    ? ` · ${idealFoodGroupLabel(food.idealGroupId)} group${food.inheritedNutrients?.length ? ` supplies ${food.inheritedNutrients.length} missing values` : ""}`
+    : "";
+  $("#food-amount-info").textContent = `${food.nutritionSource || "Source not recorded"}${groupNote} · ${nutrientCompleteness(food)} · ${food.calories == null ? "Energy not reported" : "Energy reported"}. Always verify package ingredients and nutrition values; online data is not guaranteed accurate.`;
   showDialog(byId("food-amount-dialog"));
 }
 function updateFoodSourceDetails(food) {
@@ -1542,15 +1693,28 @@ function updateFoodSourceDetails(food) {
   byId("food-source-value").textContent = String(food.nutritionSource || "Not recorded");
   byId("food-ingredients-value").textContent = ingredients || "Not recorded";
   byId("food-allergens-value").textContent = allergens || "Not recorded";
+  const group = idealFoodGroup(food.idealGroupId);
+  const inherited = Array.isArray(food.inheritedNutrients)
+    ? food.inheritedNutrients.map(key => NUTRIENTS.find(nutrient => nutrient.key === key)?.label).filter(Boolean)
+    : [];
+  byId("food-group-source-value").innerHTML = group
+    ? `${safe(group.label)}${inherited.length ? ` · ${safe(inherited.join(", "))} from group` : ""} · <a href="${safe(group.source)}" target="_blank" rel="noopener noreferrer">${safe(group.sourceDataset)}: ${safe(group.sourceName)} (${safe(group.sourceFdcId)})</a>`
+    : "Not used";
   const source = String(food.nutritionSource || "");
   const hasSourceDetails = source && !["food-label", "usda", "other"].includes(source);
-  byId("food-source-details").hidden = !food.barcode && !hasSourceDetails && !ingredients && !allergens;
+  byId("food-source-details").hidden = !food.barcode && !hasSourceDetails && !ingredients && !allergens && !group;
 }
 function openFoodEditor(food = null, returnToPicker = false) {
   const form = $("#food-form");
   form.reset();
   editingFoodId = food ? String(food.id) : null;
   foodEditorReturnsToPicker = returnToPicker;
+  foodEditorNextAction = null;
+  foodEditorInheritedNutrients = new Set(
+    Array.isArray(food?.inheritedNutrients)
+      ? food.inheritedNutrients.filter(key => NUTRIENTS.some(nutrient => nutrient.key === key))
+      : []
+  );
   byId("food-dialog-title").textContent = food ? "Edit food" : "New food";
   byId("food-save-button").textContent = food ? "Save changes" : "Save food";
   if (food) {
@@ -1560,11 +1724,17 @@ function openFoodEditor(food = null, returnToPicker = false) {
         field.value = Array.isArray(value) ? value.join(", ") : value ?? "";
       }
     }
+    form.elements.category.value = food.category ? foodCategory(food).id : "";
+    form.elements.idealGroupId.value = idealFoodGroup(food.idealGroupId) ? food.idealGroupId : "";
+    updateFoodSubcategoryOptions(food.category ? foodSubcategory(food).id : "");
     for (const nutrient of NUTRIENTS.filter(item => ["other", "mineral", "vitamin"].includes(item.group))) {
       const field = form.elements.namedItem(`nutrient-${nutrient.key}`);
       if (field) field.value = food[nutrient.key] ?? "";
     }
+  } else {
+    updateFoodSubcategoryOptions();
   }
+  renderFoodGroupSummary(form);
   updateFoodSourceDetails(food || {
     barcode: form.elements.barcode.value,
     nutritionSource: form.elements.nutritionSource.value
@@ -1584,7 +1754,35 @@ function openRecipeAmount(recipe) {
   $("#recipe-amount-form").elements.grams.value = "100";
   showDialog(byId("recipe-amount-dialog"));
 }
+renderFoodTaxonomyFields();
 $("#food-nutrient-fields").innerHTML = nutrientFieldsMarkup();
+const foodForm = $("#food-form");
+const reconcileFoodGroup = () => {
+  const group = idealFoodGroup(foodForm.elements.idealGroupId.value);
+  if (group && (group.category !== foodForm.elements.category.value ||
+      group.subcategory !== foodForm.elements.subcategory.value)) {
+    foodForm.elements.idealGroupId.value = "";
+    applyFoodGroupToForm(foodForm, null);
+  }
+};
+foodForm.elements.category.addEventListener("change", () => {
+  updateFoodSubcategoryOptions();
+  reconcileFoodGroup();
+});
+foodForm.elements.subcategory.addEventListener("change", () => {
+  const category = FOOD_CATEGORIES.find(item => item.id === foodForm.elements.category.value) || FOOD_CATEGORIES[0];
+  const subcategory = category.subcategories.find(item => item.id === foodForm.elements.subcategory.value) || category.subcategories[0];
+  $("#food-subcategory-icon").innerHTML = iconMarkup(subcategory.icon);
+  reconcileFoodGroup();
+});
+foodForm.elements.idealGroupId.addEventListener("change", event => {
+  applyFoodGroupToForm(foodForm, idealFoodGroup(event.target.value) || null);
+});
+foodForm.addEventListener("input", event => {
+  const name = event.target.name || "";
+  const key = name.startsWith("nutrient-") ? name.slice("nutrient-".length) : name;
+  if (foodEditorInheritedNutrients.delete(key)) renderFoodGroupSummary(foodForm);
+});
 $("#food-form").addEventListener("submit", e => {
   e.preventDefault();
   const form = e.currentTarget;
@@ -1599,10 +1797,24 @@ $("#food-form").addEventListener("submit", e => {
   }
   const optionalNumber = value => value == null || value === "" ? null : Number(value);
   const allergens = String(f.get("allergens") || "").split(",").map(value => value.trim()).filter(Boolean);
+  const categoryId = String(f.get("category") || "");
+  const selectedGroupId = String(f.get("idealGroupId") || "");
+  const selectedGroup = idealFoodGroup(selectedGroupId);
+  const groupMatchesCategory = !selectedGroupId || Boolean(selectedGroup &&
+    selectedGroup.category === categoryId &&
+    selectedGroup.subcategory === String(f.get("subcategory") || ""));
+  if (!FOOD_CATEGORIES.some(category => category.id === categoryId) || !groupMatchesCategory) {
+    toast("Choose a valid food category and ideal group.");
+    return;
+  }
   const food = {
     id: existing?.id || crypto.randomUUID(), name: String(f.get("name") || "").trim(),
     brand: String(f.get("brand") || "").trim(),
-    category: foodCategory({ category: f.get("category") }).id,
+    category: categoryId,
+    subcategory: foodSubcategory({ category: categoryId, subcategory: f.get("subcategory") }).id,
+    idealGroupId: selectedGroup?.id || undefined,
+    idealSource: selectedGroup ? String(f.get("idealSource") || "") : undefined,
+    inheritedNutrients: selectedGroup ? [...foodEditorInheritedNutrients] : [],
     icon: FOOD_ICONS.includes(f.get("icon")) ? String(f.get("icon")) : "",
     barcode: String(f.get("barcode") || "") || undefined, calories: optionalNumber(f.get("calories")),
     protein: optionalNumber(f.get("protein")), carbs: optionalNumber(f.get("carbs")),
@@ -1626,13 +1838,19 @@ $("#food-form").addEventListener("submit", e => {
   if (existing) Object.assign(existing, food);
   else db.foods.push(food);
   const returnToPicker = foodEditorReturnsToPicker;
+  const nextAction = foodEditorNextAction;
+  const savedFood = existing || food;
   editingFoodId = null;
   foodEditorReturnsToPicker = false;
+  foodEditorNextAction = null;
+  foodEditorInheritedNutrients.clear();
   form.reset();
   byId("food-dialog").close();
   persist();
   toast(wasEditing ? "Food updated." : "Food saved.");
-  if (returnToPicker) {
+  if (nextAction === "amount") {
+    openFoodAmount(savedFood);
+  } else if (returnToPicker) {
     renderFoodPicker();
     showDialog(byId("food-picker-dialog"));
   }

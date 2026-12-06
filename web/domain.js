@@ -153,6 +153,28 @@
     });
   }
 
+  function applyIdealFoodFallback(nutrients, group) {
+    if (!nutrients || typeof nutrients !== "object" || Array.isArray(nutrients)) {
+      throw new TypeError("Nutrient values must be an object.");
+    }
+    if (!group || typeof group !== "object" || !group.nutrients || typeof group.nutrients !== "object") {
+      throw new TypeError("An ideal food group with nutrient values is required.");
+    }
+    const result = { ...nutrients };
+    const inheritedNutrients = [];
+    for (const nutrient of NUTRIENTS) {
+      const current = result[nutrient.key];
+      const fallback = group.nutrients[nutrient.key];
+      if ((current === null || current === undefined || current === "") &&
+          fallback !== null && fallback !== undefined && fallback !== "" &&
+          Number.isFinite(Number(fallback)) && Number(fallback) >= 0) {
+        result[nutrient.key] = Number(fallback);
+        inheritedNutrients.push(nutrient.key);
+      }
+    }
+    return { ...result, inheritedNutrients };
+  }
+
   function scaleDiaryEntry(entry, grams) {
     if (!entry || typeof entry !== "object") throw new TypeError("A diary entry is required.");
     const previousGrams = Number(entry.grams);
@@ -615,7 +637,7 @@
   }
 
   const api = Object.freeze({
-    NUTRIENTS, MICRONUTRIENTS, analyzeNutrients, openFoodFactsNutrients, openFoodFactsEnergy,
+    NUTRIENTS, MICRONUTRIENTS, analyzeNutrients, applyIdealFoodFallback, openFoodFactsNutrients, openFoodFactsEnergy,
     ageFromDateOfBirth, bodyMassIndex, isValidGtin, extractProductGtin, clinicalBmrEstimate,
     walkingCalories, walkingSessionEstimate, walkingActivitySummary, projectWeightGoal,
     labRangeStatus, dailyCalorieTarget, cycleStatistics, menstruationPrediction, fullBackup, isValidDateKey,

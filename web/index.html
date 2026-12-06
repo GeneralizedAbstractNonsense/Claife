@@ -149,6 +149,7 @@
       <label>Search foods and recipes<input id="food-picker-search" type="search" placeholder="Search by name…"></label>
       <div class="picker-actions"><button class="button" id="start-meal" type="button">＋ Add meal</button><button class="button" id="scan-barcode">Scan QR / barcode</button><button class="text-button" id="create-food">＋ Create food</button></div>
       <div id="food-browser-categories" class="food-category-filters" role="group" aria-label="Food categories"></div>
+      <div id="food-browser-subcategories"></div>
     </div>
     <div id="food-picker-results" class="food-browser-results"></div>
   </dialog>
@@ -176,14 +177,18 @@
       <input name="barcode" type="hidden">
       <details id="food-source-details" class="optional-details food-source-details" hidden>
         <summary>Scanned product details</summary>
-        <dl class="food-source-list"><div><dt>GTIN / barcode</dt><dd id="food-barcode-value"></dd></div><div><dt>Nutrition data source</dt><dd id="food-source-value"></dd></div><div><dt>Ingredients from product record</dt><dd id="food-ingredients-value"></dd></div><div><dt>Allergens from product record</dt><dd id="food-allergens-value"></dd></div></dl>
+        <dl class="food-source-list"><div><dt>GTIN / barcode</dt><dd id="food-barcode-value"></dd></div><div><dt>Nutrition data source</dt><dd id="food-source-value"></dd></div><div><dt>Ideal group / inherited values</dt><dd id="food-group-source-value"></dd></div><div><dt>Ingredients from product record</dt><dd id="food-ingredients-value"></dd></div><div><dt>Allergens from product record</dt><dd id="food-allergens-value"></dd></div></dl>
       </details>
       <label>Name<input name="name" required></label>
       <label>Brand (optional)<input name="brand" maxlength="100"></label>
       <div class="form-grid food-metadata-grid">
-        <label>Category<select name="category"><option value="vegetables">Vegetables & greens</option><option value="fruit">Fruit</option><option value="proteins">Legumes & proteins</option><option value="grains">Grains, pasta & rice</option><option value="dairy">Dairy & alternatives</option><option value="herbs">Herbs & spices</option><option value="condiments">Sauces, spreads & condiments</option><option value="sweets">Sweets & flours</option><option value="beverages">Drinks</option><option value="snacks">Snacks</option><option value="other" selected>Other</option></select></label>
+        <label><span class="food-taxonomy-label"><span id="food-category-icon" aria-hidden="true"></span> Category</span><select name="category" required><option value="" selected disabled>Choose a category</option></select></label>
+        <label><span class="food-taxonomy-label"><span id="food-subcategory-icon" aria-hidden="true"></span> Subcategory</span><select name="subcategory" required></select></label>
         <label>Product icon<select name="icon"><option value="" selected>Use category icon</option><option value="leaf">Leaf</option><option value="fruit">Fruit</option><option value="beans">Legumes</option><option value="egg">Protein</option><option value="grain">Grains</option><option value="milk">Dairy</option><option value="herb">Herbs</option><option value="jar">Condiments</option><option value="cake">Sweets</option><option value="cup">Drinks</option><option value="nuts">Nuts</option><option value="bowl">Prepared food</option><option value="plate">General</option></select></label>
       </div>
+      <label>Ideal food group (optional)<select name="idealGroupId"><option value="">No ideal group</option></select></label>
+      <input name="idealSource" type="hidden">
+      <div id="food-group-summary" class="food-group-summary" aria-live="polite"></div>
       <div class="form-grid"><label>Energy (kcal / 100 g, optional)<input name="calories" type="number" min="0" step="any"></label><label>Protein (g / 100 g)<input name="protein" type="number" min="0" step="any"></label><label>Carbohydrate (g / 100 g)<input name="carbs" type="number" min="0" step="any"></label><label>Total fat (g / 100 g)<input name="fat" type="number" min="0" step="any"></label><label>Fibre (g / 100 g)<input name="fiber" type="number" min="0" step="any"></label><label>Density (g/ml)<input name="density" type="number" min=".01" step="any" value="1" required></label></div>
       <p class="muted">Leave unknown values blank; Claife will not treat them as zero.</p>
       <details class="optional-details"><summary>Micronutrients and other label values (optional)</summary><p class="muted">Enter values per 100 g exactly as shown on a trusted food label or database. Blank means not reported, not zero.</p><div id="food-nutrient-fields" class="form-grid"></div></details>
@@ -220,6 +225,7 @@
   </dialog>
   <div class="toast" id="toast" role="status"></div>
   <script src="./domain.js"></script>
+  <script src="./food-groups.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

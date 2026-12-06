@@ -20,10 +20,12 @@ test("offline shell loads domain logic before the app and caches both scripts", 
   assert.ok(html.indexOf('<script src="./domain.js"></script>') < html.indexOf('<script src="./app.js"></script>'));
   const serviceWorker = fs.readFileSync("web/sw.js", "utf8");
   assert.match(serviceWorker, /"\.\/domain\.js"/);
+  assert.ok(html.indexOf('<script src="./food-groups.js"></script>') < html.indexOf('<script src="./app.js"></script>'));
+  assert.match(serviceWorker, /"\.\/food-groups\.js"/);
   assert.match(serviceWorker, /"\.\/app\.js"/);
   assert.match(serviceWorker, /"\.\/icon-192\.png"/);
   assert.match(serviceWorker, /"\.\/apple-touch-icon\.png"/);
-  assert.match(serviceWorker, /claife-web-v14/);
+  assert.match(serviceWorker, /claife-web-v15/);
   assert.match(serviceWorker, /event\.request\.mode === "navigate"/);
 });
 
@@ -49,6 +51,9 @@ test("food browsing is a categorized full-screen library with editable metadata 
   assert.match(picker, /class="picker-dialog food-browser-dialog"/);
   assert.match(picker, /id="food-browser-categories"/);
   assert.match(html, /name="category"/);
+  assert.match(html, /name="subcategory"/);
+  assert.match(html, /name="idealGroupId"/);
+  assert.match(html, /id="food-browser-subcategories"/);
   assert.match(html, /name="icon"/);
   assert.match(app, /data-delete-food=/);
 });

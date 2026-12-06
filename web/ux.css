@@ -1059,6 +1059,11 @@ body{background:var(--bg)}
 .food-category-filter>span{font-size:15px}
 .food-category-filter small{color:inherit;font-size:10px;opacity:.75}
 .food-category-filter.selected{color:var(--rose);background:var(--accent-wash);border-color:rgba(201,168,236,.4)}
+.food-subcategory-filters{display:flex;gap:6px;overflow-x:auto;padding:0 0 7px;scrollbar-width:thin;overscroll-behavior-x:contain}
+.food-subcategory-filter{min-height:34px;flex:0 0 auto;display:flex;align-items:center;gap:5px;padding:6px 9px;color:var(--muted);background:rgba(33,31,41,.55);border:1px solid var(--line);border-radius:16px;font-size:11px}
+.food-subcategory-filter .app-icon{width:15px;height:15px}
+.food-subcategory-filter small{font-size:9px;opacity:.75}
+.food-subcategory-filter.selected{color:var(--rose);background:var(--accent-wash);border-color:rgba(201,168,236,.4)}
 .food-browser-results{
   width:min(100%,1080px);
   min-height:0;
@@ -1077,6 +1082,17 @@ body{background:var(--bg)}
 .food-category-section h3{display:flex;align-items:center;gap:8px;margin:0 2px 2px;font-size:14px}
 .food-category-section h3>span{font-size:19px}
 .food-category-section h3>small{margin-left:auto;color:var(--muted);font-size:11px;font-weight:500}
+.food-subcategory-section{display:grid;gap:7px}
+.food-subcategory-section h4{display:flex;align-items:center;gap:7px;margin:5px 2px 0;color:var(--muted);font-size:12px;font-weight:600}
+.food-subcategory-section h4 .app-icon{width:17px;height:17px}
+.food-subcategory-section h4 small{margin-left:auto;font-size:10px;font-weight:500}
+.food-taxonomy-label{display:flex;align-items:center;gap:6px}
+.food-taxonomy-label .app-icon{width:17px;height:17px}
+.food-group-summary{padding:10px 12px;background:rgba(33,31,41,.55);border:1px solid var(--line);border-radius:13px;font-size:12px}
+.food-group-summary p{display:flex;align-items:center;gap:6px;margin:0 0 5px}
+.food-group-summary p:last-of-type{display:block;margin-bottom:4px}
+.food-group-summary .app-icon{width:18px;height:18px}
+.food-group-summary a{font-size:11px}
 .food-browser-item,.food-library-item{align-items:center;gap:10px}
 .food-icon{
   width:42px;

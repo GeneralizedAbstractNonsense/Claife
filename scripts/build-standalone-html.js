@@ -39,6 +39,12 @@ function buildStandaloneHtml() {
   );
   html = replaceRequired(
     html,
+    /  <script src="\.\/food-groups\.js"><\/script>\n/,
+    `  <script>\n${read("web/food-groups.js")}\n  </script>\n`,
+    "ideal food groups script link"
+  );
+  html = replaceRequired(
+    html,
     /  <script src="\.\/app\.js"><\/script>\n/,
     `  <script>\n${read("web/app.js")}\n  </script>\n`,
     "app script link"

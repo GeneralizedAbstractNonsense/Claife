@@ -9,6 +9,7 @@ const {
   analyzeNutrients,
   openFoodFactsNutrients,
   openFoodFactsEnergy,
+  applyIdealFoodFallback,
   walkingCalories,
   walkingSessionEstimate,
   walkingActivitySummary,
@@ -25,6 +26,7 @@ const {
   scaleDiaryEntry,
   explicitChromosomes
 } = require("../web/domain.js");
+require("../web/food-groups.js");
 
 test("maintenance follows the estimate and weight loss uses a modest capped planning deficit", () => {
   assert.deepEqual(
@@ -124,6 +126,36 @@ test("nutrient analysis tracks data completeness and preserves explicit zero val
     { total: 0, knownCount: 1, entryCount: 2 }
   );
   assert.equal(values.find(value => value.key === "calcium").total, null);
+});
+
+test("ideal food profiles fill only missing values and never turn unavailable data into zero", () => {
+  const result = applyIdealFoodFallback({
+    calories: 210, protein: null, sodium: 0, iron: "", vitaminD: Number.NaN
+  }, {
+    nutrients: { calories: 100, protein: 7, sodium: 50, iron: 2, vitaminD: 0, potassium: null }
+  });
+  assert.equal(result.calories, 210);
+  assert.equal(result.protein, 7);
+  assert.equal(result.sodium, 0);
+  assert.equal(result.iron, 2);
+  assert.ok(Number.isNaN(result.vitaminD));
+  assert.equal(result.potassium, undefined);
+  assert.deepEqual(result.inheritedNutrients, ["protein", "iron"]);
+});
+
+test("ideal food groups have official USDA record links and omit assumed-zero tuna values", () => {
+  const groups = globalThis.ClaifeFoodGroups;
+  assert.equal(groups.length, 108);
+  assert.equal(new Set(groups.map(group => group.id)).size, groups.length);
+  assert.ok(groups.every(group =>
+    Number.isInteger(group.sourceFdcId) &&
+    group.source.startsWith(`https://fdc.nal.usda.gov/food-details/${group.sourceFdcId}/`) &&
+    group.sourceName && group.sourceDataset.includes("USDA FoodData Central SR Legacy") &&
+    Object.values(group.nutrients).every(value => Number.isFinite(value) && value >= 0)
+  ));
+  const tuna = groups.find(group => group.id === "canned-tuna");
+  assert.equal(tuna.nutrients.carbs, undefined);
+  assert.equal(tuna.nutrients.fiber, undefined);
 });
 
 test("editing a diary quantity rescales all known nutrients without turning missing values into zero", () => {
