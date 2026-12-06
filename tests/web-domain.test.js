@@ -9,11 +9,13 @@ const {
   analyzeNutrients,
   openFoodFactsNutrients,
   openFoodFactsEnergy,
+  openFoodFactsServingGrams,
   applyIdealFoodFallback,
   walkingCalories,
   walkingSessionEstimate,
   walkingActivitySummary,
   labRangeStatus,
+  nutritionLabReview,
   ageFromDateOfBirth,
   isValidGtin,
   extractProductGtin,
@@ -145,17 +147,24 @@ test("ideal food profiles fill only missing values and never turn unavailable da
 
 test("ideal food groups have official USDA record links and omit assumed-zero tuna values", () => {
   const groups = globalThis.ClaifeFoodGroups;
-  assert.equal(groups.length, 108);
+  assert.equal(groups.length, 116);
   assert.equal(new Set(groups.map(group => group.id)).size, groups.length);
   assert.ok(groups.every(group =>
     Number.isInteger(group.sourceFdcId) &&
     group.source.startsWith(`https://fdc.nal.usda.gov/food-details/${group.sourceFdcId}/`) &&
-    group.sourceName && group.sourceDataset.includes("USDA FoodData Central SR Legacy") &&
+    group.sourceName && group.sourceDataset.includes("USDA FoodData Central") &&
     Object.values(group.nutrients).every(value => Number.isFinite(value) && value >= 0)
   ));
   const tuna = groups.find(group => group.id === "canned-tuna");
   assert.equal(tuna.nutrients.carbs, undefined);
   assert.equal(tuna.nutrients.fiber, undefined);
+  const additions = groups.filter(group => [
+    "cocoa-puffed-cereal", "chocolate-crisp-cereal", "corn-flakes", "honey-ring-cereal",
+    "cozonac", "kurtoskalacs", "plain-crepe", "classic-lasagna"
+  ].includes(group.id));
+  assert.equal(additions.length, 8);
+  assert.ok(additions.every(group => group.nutrients.calories > 0));
+  assert.doesNotMatch(JSON.stringify(additions), /Kellogg|Conad|Eurospin|Tre Mulini/i);
 });
 
 test("editing a diary quantity rescales all known nutrients without turning missing values into zero", () => {
@@ -206,6 +215,35 @@ test("barcode nutrition maps macronutrients and converts labelled mineral units 
   assert.equal(openFoodFactsEnergy({ energy_100g: 4184, energy_unit: "kJ" }), 1000);
   assert.equal(openFoodFactsEnergy({ energy_100g: 250, energy_unit: "kcal" }), 250);
   assert.equal(openFoodFactsEnergy({ energy_100g: 250 }), null);
+});
+
+test("barcode serving weights are accepted only when the product reports grams", () => {
+  assert.equal(openFoodFactsServingGrams({ serving_quantity: 30, serving_quantity_unit: "g" }), 30);
+  assert.equal(openFoodFactsServingGrams({ serving_quantity: "2,5", serving_quantity_unit: "g" }), 2.5);
+  assert.equal(openFoodFactsServingGrams({ serving_size: "1 slice (35 g)" }), 35);
+  assert.equal(openFoodFactsServingGrams({ serving_quantity: 30, serving_quantity_unit: "ml" }), null);
+  assert.equal(openFoodFactsServingGrams({ serving_size: "1 serving" }), null);
+  assert.equal(openFoodFactsServingGrams({ serving_quantity: -30, serving_quantity_unit: "g" }), null);
+  assert.throws(() => openFoodFactsServingGrams(null), TypeError);
+});
+
+test("produce portion defaults match the corresponding USDA ideal profile", () => {
+  const groups = globalThis.ClaifeFoodGroups;
+  const apple = groups.find(group => group.id === "apple");
+  assert.equal(apple.portionSource, "USDA FoodData Central SR Legacy food_portion.csv (2018-04 archive)");
+  assert.deepEqual(apple.portionSizes, [
+    { label: "Small apple", grams: 129 },
+    { label: "Medium apple", grams: 169 },
+    { label: "Large apple", grams: 215 }
+  ]);
+  assert.ok(groups.find(group => group.id === "onion").portionSizes.length > 0);
+  assert.equal(groups.find(group => group.id === "walnuts").portionSizes, undefined);
+  for (const group of groups.filter(item => item.portionSizes)) {
+    assert.ok(group.portionSizes.length > 0);
+    assert.ok(group.portionSizes.every(portion =>
+      typeof portion.label === "string" && Number.isFinite(portion.grams) && portion.grams > 0
+    ));
+  }
 });
 
 test("additional nutrients map from labelled product data and have official plain-language references", () => {
@@ -275,6 +313,48 @@ test("blood-test range status requires complete, ordered lab reference values", 
   assert.equal(labRangeStatus(5, null, 8), null);
   assert.equal(labRangeStatus(5, "", 8), null);
   assert.equal(labRangeStatus(5, 9, 8), null);
+});
+
+test("nutrition review separates dietary discussion topics, logged coverage, and entered lab ranges", () => {
+  const review = nutritionLabReview(
+    { age: 34, dietaryPattern: "vegan", bloodGroup: "O+", isOnHormones: true },
+    [
+      { date: "2026-03-31", iron: 2, vitaminB12: null },
+      { date: "2026-03-02", iron: null, vitaminB12: null },
+      { date: "2026-03-01", iron: 100, vitaminB12: 100 },
+      { date: "2026-04-01", iron: 100, vitaminB12: 100 }
+    ],
+    [
+      { name: "Ferritin", value: 10, unit: "ng/mL", min: 15, max: 150, datetime: "2026-03-20T08:00" },
+      { name: "B12", value: 500, unit: "pg/mL", min: 200, max: 900, datetime: "2026-03-20T08:00" },
+      { name: "Unknown range", value: 5, unit: "mg/L", min: null, max: 10, datetime: "2026-03-20T08:00" }
+    ],
+    "2026-03-31"
+  );
+  assert.equal(review.fromDate, "2026-03-02");
+  assert.equal(review.foodRecordCount, 2);
+  assert.equal(review.loggedDays, 2);
+  assert.deepEqual(review.nutrientCoverage.map(item => [item.key, item.knownCount, item.entryCount]), [
+    ["vitaminB12", 0, 2], ["iron", 1, 2]
+  ]);
+  assert.equal(review.nutrientCoverage[0].total, null);
+  assert.equal(review.nutrientCoverage[1].total, 2);
+  assert.deepEqual(review.topics.map(item => item.key), ["vitaminB12", "iron"]);
+  assert.equal(review.outOfRangeResults.length, 1);
+  assert.equal(review.outOfRangeResults[0].name, "Ferritin");
+  assert.match(review.topics[0].source, /^https:\/\/ods\.od\.nih\.gov\//);
+});
+
+test("nutrition review does not apply its adult discussion rules to minors or infer from blood group", () => {
+  const review = nutritionLabReview(
+    { age: 17, dietaryPattern: "vegan", bloodGroup: "O+" },
+    [],
+    [],
+    "2026-03-31"
+  );
+  assert.equal(review.adult, false);
+  assert.deepEqual(review.topics, []);
+  assert.throws(() => nutritionLabReview({}, [], [], "invalid"), RangeError);
 });
 
 test("weight history replaces a date instead of keeping duplicate entries", () => {
@@ -361,6 +441,7 @@ test("full backup contains unfiltered history and independent copies of every da
     selectedDate: "2026-01-01",
     profile: { name: "Rae", hormoneRegimen: "Example" },
     foods: [{ id: "food-1" }],
+    idealFoodGroups: [{ id: "custom-1", label: "Custom potato", category: "vegetables", subcategory: "base-roots", nutrients: { calories: 80 } }],
     diary: [{ date: "2019-01-01" }],
     walks: [{ date: "2019-01-02" }],
     weights: [{ date: "2019-01-03" }],
@@ -373,7 +454,7 @@ test("full backup contains unfiltered history and independent copies of every da
     note: "Keep"
   };
   const backup = fullBackup(state, "2026-01-01T00:00:00.000Z");
-  assert.equal(backup.version, 4);
+  assert.equal(backup.version, 5);
   assert.equal(backup.exportedAt, "2026-01-01T00:00:00.000Z");
   assert.equal(backup.selectedDate, "2026-01-01");
   assert.equal(backup.diary[0].date, "2019-01-01");
@@ -386,10 +467,13 @@ test("full backup contains unfiltered history and independent copies of every da
   assert.deepEqual(backup.recipes, state.recipes);
   assert.deepEqual(backup.shopping, state.shopping);
   assert.deepEqual(backup.foods, state.foods);
+  assert.deepEqual(backup.idealFoodGroups, state.idealFoodGroups);
   assert.equal(backup.note, state.note);
   assert.deepEqual(backup.clinicalProfile.hormoneRegimenList, "Example");
   backup.foods[0].id = "changed";
   assert.equal(state.foods[0].id, "food-1");
+  backup.idealFoodGroups[0].nutrients.calories = 0;
+  assert.equal(state.idealFoodGroups[0].nutrients.calories, 80);
 });
 
 test("medical report includes recorded nutrition, provenance fields and dated records without turning unknown into zero", () => {

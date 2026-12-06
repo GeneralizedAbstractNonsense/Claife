@@ -115,6 +115,7 @@
       <article class="card export-row report-export"><div><strong>Personal health report (PDF)</strong><small class="muted">A personal summary to discuss with a clinician; not an official medical record.</small></div><label>Report period<select id="report-period"><option value="7">Weekly</option><option value="14">Biweekly</option><option value="30" selected>Monthly</option><option value="60">Bimonthly</option><option value="90">Quarterly</option><option value="180">Half-yearly</option><option value="365">Yearly</option></select></label><button class="button" id="export-pdf">Export PDF</button></article>
       <article class="card export-row"><div><strong>Complete backup</strong><small class="muted">Includes your profile and all saved history, with no date limit.</small></div><button class="button" id="import-backup-profile" type="button">Import JSON</button><button class="button" id="export-json">Export full backup</button></article>
       <article class="card"><h2>Install Claife</h2><p class="muted">Add Claife to your Home Screen for an app-like experience and offline access to the saved app shell.</p><button class="button" id="install-app" type="button">Install or see instructions</button></article>
+      <article class="card nutrition-lab-review-card"><div class="section-heading"><h2>Nutrition & blood-work discussion guide</h2><span class="lab-review-icon" data-app-icon="shield"></span></div><div id="nutrition-lab-review" aria-live="polite"></div><p class="muted lab-review-disclaimer">This is not a diagnosis or a recommendation to order tests. Food records are not blood results: they cannot establish a deficiency or excess, and recorded salt, sugar, or fat cannot diagnose blood pressure, glucose, or lipid levels. Only comparisons with ranges entered from your own laboratory are shown. Discuss questions and test choices with a qualified clinician; identity, blood group, and hormone use are not used to infer results.</p></article>
     </section>
   </main>
   <nav class="bottom-nav" aria-label="Main navigation">
@@ -147,11 +148,41 @@
     <div class="food-browser-header">
       <div class="dialog-head"><button type="button" class="icon-button dialog-close" aria-label="Close food browser">×</button><h2>Food library</h2></div>
       <label>Search foods and recipes<input id="food-picker-search" type="search" placeholder="Search by name…"></label>
-      <div class="picker-actions"><button class="button" id="start-meal" type="button">＋ Add meal</button><button class="button" id="scan-barcode">Scan QR / barcode</button><button class="text-button" id="create-food">＋ Create food</button></div>
+      <div class="picker-actions"><button class="button" id="start-meal" type="button">＋ Add meal</button><button class="button" id="scan-barcode">Scan QR / barcode</button><button class="text-button" id="create-food">＋ Create food</button><button class="text-button" id="manage-ideal-foods" type="button">Ideal foods</button></div>
       <div id="food-browser-categories" class="food-category-filters" role="group" aria-label="Food categories"></div>
       <div id="food-browser-subcategories"></div>
     </div>
     <div id="food-picker-results" class="food-browser-results"></div>
+  </dialog>
+  <dialog id="ideal-food-manager-dialog" class="food-browser-dialog">
+    <div class="food-browser-header">
+      <div class="dialog-head"><button type="button" class="icon-button dialog-close" aria-label="Close ideal foods">×</button><h2>Ideal foods</h2></div>
+      <label>Search ideal foods<input id="ideal-food-manager-search" type="search" placeholder="Search by name…"></label>
+      <div class="picker-actions"><button class="button" id="create-ideal-food" type="button">＋ Create ideal food</button></div>
+      <div id="ideal-food-manager-categories" class="food-category-filters" role="group" aria-label="Ideal food categories"></div>
+    </div>
+    <div id="ideal-food-manager-results" class="food-browser-results"></div>
+  </dialog>
+  <dialog id="ideal-food-editor-dialog" class="food-editor-dialog">
+    <form method="dialog" id="ideal-food-form">
+      <div class="dialog-head"><h2 id="ideal-food-editor-title">Create ideal food</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div>
+      <p class="muted">Ideal food profiles use values per 100 g. Blank nutrients remain unknown. Changes to USDA profiles are saved as local overrides and do not alter the official catalog.</p>
+      <label>Name<input name="name" maxlength="120" required></label>
+      <div class="form-grid">
+        <label>Category<select name="category" required></select></label>
+        <label>Subcategory<select name="subcategory" required></select></label>
+        <label>Colorful icon<select name="icon" required></select></label>
+      </div>
+      <div class="form-grid">
+        <label>Energy (kcal / 100 g)<input name="calories" type="number" min="0" step="any"></label>
+        <label>Protein (g / 100 g)<input name="protein" type="number" min="0" step="any"></label>
+        <label>Carbohydrate (g / 100 g)<input name="carbs" type="number" min="0" step="any"></label>
+        <label>Total fat (g / 100 g)<input name="fat" type="number" min="0" step="any"></label>
+        <label>Fibre (g / 100 g)<input name="fiber" type="number" min="0" step="any"></label>
+      </div>
+      <details class="optional-details"><summary>Micronutrients and other values (optional)</summary><div id="ideal-food-nutrient-fields" class="form-grid"></div></details>
+      <button class="button full" id="ideal-food-editor-save" type="submit">Save ideal food</button>
+    </form>
   </dialog>
   <dialog id="meal-builder-dialog" class="food-browser-dialog">
     <form id="meal-builder-form" class="meal-builder-form">
@@ -171,16 +202,18 @@
       <footer class="meal-builder-footer"><button class="button full" id="save-meal" type="submit" disabled>Save meal</button></footer>
     </form>
   </dialog>
-  <dialog id="food-dialog">
+  <dialog id="food-dialog" class="food-editor-dialog">
     <form method="dialog" id="food-form">
       <div class="dialog-head"><h2 id="food-dialog-title">New food</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div>
       <input name="barcode" type="hidden">
       <details id="food-source-details" class="optional-details food-source-details" hidden>
         <summary>Scanned product details</summary>
-        <dl class="food-source-list"><div><dt>GTIN / barcode</dt><dd id="food-barcode-value"></dd></div><div><dt>Nutrition data source</dt><dd id="food-source-value"></dd></div><div><dt>Ideal group / inherited values</dt><dd id="food-group-source-value"></dd></div><div><dt>Ingredients from product record</dt><dd id="food-ingredients-value"></dd></div><div><dt>Allergens from product record</dt><dd id="food-allergens-value"></dd></div></dl>
+        <dl class="food-source-list"><div><dt>GTIN / barcode</dt><dd id="food-barcode-value"></dd></div><div><dt>Nutrition data source</dt><dd id="food-source-value"></dd></div><div><dt>Single serving from product/package</dt><dd id="food-serving-value"></dd></div><div><dt>Ideal group / inherited values</dt><dd id="food-group-source-value"></dd></div><div><dt>Ingredients from product record</dt><dd id="food-ingredients-value"></dd></div><div><dt>Allergens from product record</dt><dd id="food-allergens-value"></dd></div></dl>
       </details>
       <label>Name<input name="name" required></label>
       <label>Brand (optional)<input name="brand" maxlength="100"></label>
+      <div class="form-grid"><label>Single serving (g, optional)<input name="servingSizeGrams" type="number" min=".1" step="any" placeholder="Only if stated on the package"></label><label>Serving description (optional)<input name="servingSizeLabel" maxlength="100" placeholder="e.g. 1 slice"></label></div>
+      <p class="muted small">Only enter a serving size reported on the product package or source. It is not copied from an ideal food.</p>
       <div class="form-grid food-metadata-grid">
         <label><span class="food-taxonomy-label"><span id="food-category-icon" aria-hidden="true"></span> Category</span><select name="category" required><option value="" selected disabled>Choose a category</option></select></label>
         <label><span class="food-taxonomy-label"><span id="food-subcategory-icon" aria-hidden="true"></span> Subcategory</span><select name="subcategory" required></select></label>
@@ -197,7 +230,7 @@
       <button class="button full" id="food-save-button" type="submit">Save food</button>
     </form>
   </dialog>
-  <dialog id="food-amount-dialog"><form method="dialog" id="food-amount-form"><div class="dialog-head"><button type="button" class="icon-button dialog-close" aria-label="Back">←</button><h2 id="food-amount-title">Add food</h2></div><p id="food-amount-info" class="muted"></p><label>Amount (g)<input name="grams" type="number" min=".1" step="any" value="100" required></label><label>Meal<select name="meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select></label><details class="optional-details"><summary>Add meal times (optional)</summary><div class="form-grid"><label>Start time<input name="mealStartTime" type="time"></label><label>End time<input name="mealEndTime" type="time"></label></div></details><button class="button full" type="submit">Add to diary</button></form></dialog>
+  <dialog id="food-amount-dialog"><form method="dialog" id="food-amount-form"><div class="dialog-head"><button type="button" class="icon-button dialog-close" aria-label="Back">←</button><h2 id="food-amount-title">Add food</h2></div><p id="food-amount-info" class="muted"></p><label id="food-amount-mode-field" hidden>Amount entry<select name="amountMode"><option value="grams">Enter grams</option><option value="portions">Number of portions</option></select></label><label id="food-amount-grams-field">Amount (g)<input name="grams" type="number" min=".1" step="any" value="100" required></label><div id="food-portion-fields" class="form-grid" hidden><label>Portion size<select name="portionSize"></select></label><label>Number of portions<input name="portionCount" type="number" min=".1" step="any" value="1"></label><p id="food-portion-summary" class="muted portion-summary" aria-live="polite"></p></div><label>Meal<select name="meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select></label><details class="optional-details"><summary>Add meal times (optional)</summary><div class="form-grid"><label>Start time<input name="mealStartTime" type="time"></label><label>End time<input name="mealEndTime" type="time"></label></div></details><button class="button full" type="submit">Add to diary</button></form></dialog>
   <dialog id="diary-entry-dialog"><form id="diary-entry-form"><div class="dialog-head"><h2 id="diary-entry-title">Food diary entry</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><p id="diary-entry-info" class="muted"></p><label>Quantity (g)<input name="grams" type="number" min=".1" step="any" required></label><details id="diary-entry-source" class="optional-details" hidden><summary>Product details</summary><dl class="food-source-list"><div><dt>GTIN / barcode</dt><dd id="diary-entry-barcode"></dd></div><div><dt>Nutrition data source</dt><dd id="diary-entry-source-value"></dd></div><div><dt>Ingredients</dt><dd id="diary-entry-ingredients"></dd></div><div><dt>Allergens</dt><dd id="diary-entry-allergens"></dd></div></dl></details><h3>Nutrition for this portion</h3><div id="diary-entry-nutrients" class="nutrient-table"></div><div class="dialog-actions"><button type="button" class="text-button" id="delete-diary-entry">Remove from diary</button><button type="submit" class="button">Save quantity</button></div></form></dialog>
   <dialog id="barcode-dialog"><div class="dialog-head"><h2>Scan package</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><video id="barcode-video" playsinline></video><p class="muted" id="barcode-message">Point the camera at a product barcode, or enter its code below.</p><form id="barcode-manual-form" class="inline-form"><label>Enter barcode manually<input name="rawBarcode" type="text" inputmode="numeric" autocomplete="off" placeholder="Product barcode" required></label><button class="button" type="submit">Use code</button></form></dialog>
   <dialog id="walk-dialog"><form method="dialog" id="walk-form"><div class="dialog-head"><h2 id="walk-dialog-title">Log a walk</h2><button type="button" class="icon-button dialog-close" aria-label="Close">×</button></div><label>Date<input name="date" type="date" required></label><div class="form-grid"><label>Distance (km)<input name="distance" type="number" min=".01" step="any" required></label><label>Duration (min, optional)<input name="duration" type="number" min="1" step="any" placeholder="Estimate from distance"></label><label>Average slope (%; optional)<input name="slope" type="number" min="0" max="20" step=".1" value=".5"></label><label>Steps (optional)<input name="steps" type="number" min="0" step="1" value="0"></label></div><p class="muted small" id="walk-estimate-preview" aria-live="polite">If omitted, duration is estimated at 12 min/km. The 0.5% slope is a modest urban estimate for Rome/Guidonia, not a route measurement; adjust it to match your route. Calorie values are estimates.</p><div class="dialog-actions"><button class="text-button" id="delete-walk" type="button" hidden>Delete walk</button><button class="button" id="save-walk" type="submit">Save activity</button></div></form></dialog>

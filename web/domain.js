@@ -239,6 +239,26 @@
     return unit === "kj" ? value / 4.184 : unit === "kcal" ? value : null;
   }
 
+  function openFoodFactsServingGrams(product) {
+    if (!product || typeof product !== "object" || Array.isArray(product)) {
+      throw new TypeError("Open Food Facts product must be an object.");
+    }
+    const parseGrams = value => {
+      const text = String(value ?? "").trim();
+      const normalized = /^\d+,\d+$/.test(text) ? text.replace(",", ".") : text;
+      const grams = Number(normalized);
+      return Number.isFinite(grams) && grams > 0 ? grams : null;
+    };
+    const unit = String(product.serving_quantity_unit || "").trim().toLocaleLowerCase();
+    if (unit === "g") {
+      const grams = parseGrams(product.serving_quantity);
+      if (grams !== null) return grams;
+    }
+    const size = typeof product.serving_size === "string" ? product.serving_size : "";
+    const match = size.match(/(?:^|[\s(])(\d+(?:[.,]\d+)?)\s*g(?:ram(?:s)?)?(?:\b|$)/i);
+    return match ? parseGrams(match[1]) : null;
+  }
+
   function walkingCalories(weightKg, distanceKm, durationMinutes, elevationGainMeters = 0) {
     if (![weightKg, distanceKm, durationMinutes, elevationGainMeters].every(Number.isFinite) ||
         weightKg <= 0 || distanceKm <= 0 || durationMinutes <= 0 || elevationGainMeters < 0) {
@@ -298,6 +318,87 @@
     const result = parse(value), min = parse(minimum), max = parse(maximum);
     if (result === null || min === null || max === null || min > max) return null;
     return result >= min && result <= max;
+  }
+
+  function nutritionLabReview(profile, diaryEntries, bloodTests, asOfDate) {
+    if (!profile || typeof profile !== "object" || Array.isArray(profile) ||
+        !Array.isArray(diaryEntries) || !Array.isArray(bloodTests)) {
+      throw new TypeError("A profile, food diary, and blood-test history are required.");
+    }
+    if (!isValidDateKey(asOfDate)) {
+      throw new RangeError("Nutrition review needs a valid reference date.");
+    }
+    const asOf = dateOrdinal(asOfDate);
+    const fromDate = new Date(asOf - 29 * DAY_MS).toISOString().slice(0, 10);
+    const recentEntries = diaryEntries.filter(entry =>
+      entry && isValidDateKey(entry.date) && entry.date >= fromDate && entry.date <= asOfDate
+    );
+    const nutrientStats = analyzeNutrients(recentEntries);
+    const nutrientCoverage = ["vitaminB12", "iron"].map(key => {
+      const nutrient = NUTRIENTS.find(item => item.key === key);
+      const result = nutrientStats.find(item => item.key === key);
+      return {
+        key,
+        label: nutrient.label,
+        knownCount: result.knownCount,
+        entryCount: result.entryCount,
+        total: result.total,
+        unit: result.unit
+      };
+    });
+    const age = profile.dateOfBirth
+      ? ageFromDateOfBirth(profile.dateOfBirth, asOfDate)
+      : profile.age == null || profile.age === "" || !Number.isFinite(Number(profile.age))
+        ? null
+        : Number(profile.age);
+    const adult = age !== null && age >= 18;
+    const dietaryPattern = String(profile.dietaryPattern || "unknown");
+    const topics = [];
+    if (adult && ["vegan", "vegetarian"].includes(dietaryPattern)) {
+      topics.push({
+        key: "vitaminB12",
+        label: "Vitamin B12",
+        reason: "A vegan or vegetarian pattern makes reliable vitamin B12 sources important. A food diary cannot show your blood level; ask a clinician whether an assessment is appropriate.",
+        source: "https://ods.od.nih.gov/factsheets/VitaminB12-HealthProfessional/"
+      });
+      topics.push({
+        key: "iron",
+        label: "Iron status",
+        reason: "Plant foods provide non-heme iron, which the body absorbs differently. If you have symptoms or other risk factors, ask a clinician whether a blood count and iron-status tests such as ferritin are appropriate.",
+        source: "https://ods.od.nih.gov/factsheets/Iron-HealthProfessional/"
+      });
+    }
+    if (adult && age >= 50 && !topics.some(topic => topic.key === "vitaminB12")) {
+      topics.push({
+        key: "vitaminB12",
+        label: "Vitamin B12",
+        reason: "Difficulty absorbing vitamin B12 becomes more common with age. This is a general discussion point, not a finding about your health; ask a clinician whether assessment is appropriate.",
+        source: "https://ods.od.nih.gov/factsheets/VitaminB12-HealthProfessional/"
+      });
+    }
+    const outOfRangeResults = bloodTests.filter(test => {
+      const testDate = String(test?.datetime || "").slice(0, 10);
+      return isValidDateKey(testDate) && testDate <= asOfDate &&
+        labRangeStatus(test.value, test.min, test.max) === false;
+    }).map(test => ({
+      name: String(test.name || "Blood test"),
+      value: test.value,
+      unit: String(test.unit || ""),
+      datetime: String(test.datetime || ""),
+      minimum: test.min,
+      maximum: test.max
+    }));
+    return {
+      asOfDate,
+      fromDate,
+      foodRecordCount: recentEntries.length,
+      loggedDays: new Set(recentEntries.map(entry => entry.date)).size,
+      nutrientCoverage,
+      topics,
+      outOfRangeResults,
+      age,
+      adult
+    };
   }
 
   function upsertWeightEntry(entries, date, weight) {
@@ -435,12 +536,13 @@
     const copy = value => JSON.parse(JSON.stringify(value));
     return {
       format: "claife-full-backup",
-      version: 4,
+      version: 5,
       exportedAt,
       selectedDate: state.selectedDate,
       profile: copy(state.profile),
       clinicalProfile: { ...copy(state.profile), hormoneRegimenList: state.profile.hormoneRegimen || "" },
       foods: copy(state.foods),
+      idealFoodGroups: copy(state.idealFoodGroups || []),
       diary: copy(state.diary),
       walks: copy(state.walks),
       weights: copy(state.weights),
@@ -637,10 +739,10 @@
   }
 
   const api = Object.freeze({
-    NUTRIENTS, MICRONUTRIENTS, analyzeNutrients, applyIdealFoodFallback, openFoodFactsNutrients, openFoodFactsEnergy,
+    NUTRIENTS, MICRONUTRIENTS, analyzeNutrients, applyIdealFoodFallback, openFoodFactsNutrients, openFoodFactsEnergy, openFoodFactsServingGrams,
     ageFromDateOfBirth, bodyMassIndex, isValidGtin, extractProductGtin, clinicalBmrEstimate,
     walkingCalories, walkingSessionEstimate, walkingActivitySummary, projectWeightGoal,
-    labRangeStatus, dailyCalorieTarget, cycleStatistics, menstruationPrediction, fullBackup, isValidDateKey,
+    labRangeStatus, nutritionLabReview, dailyCalorieTarget, cycleStatistics, menstruationPrediction, fullBackup, isValidDateKey,
     upsertWeightEntry, buildMedicalReport, scaleDiaryEntry, explicitChromosomes
   });
   globalThis.ClaifeDomain = api;

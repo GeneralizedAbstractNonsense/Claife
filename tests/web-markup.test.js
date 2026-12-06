@@ -25,7 +25,7 @@ test("offline shell loads domain logic before the app and caches both scripts", 
   assert.match(serviceWorker, /"\.\/app\.js"/);
   assert.match(serviceWorker, /"\.\/icon-192\.png"/);
   assert.match(serviceWorker, /"\.\/apple-touch-icon\.png"/);
-  assert.match(serviceWorker, /claife-web-v15/);
+  assert.match(serviceWorker, /claife-web-v18/);
   assert.match(serviceWorker, /event\.request\.mode === "navigate"/);
 });
 
@@ -56,6 +56,71 @@ test("food browsing is a categorized full-screen library with editable metadata 
   assert.match(html, /id="food-browser-subcategories"/);
   assert.match(html, /name="icon"/);
   assert.match(app, /data-delete-food=/);
+});
+
+test("saving a food clears stale picker filters so the saved item is visible on return", () => {
+  const submit = app.match(/\$\("#food-form"\)\.addEventListener\("submit", e => \{([\s\S]*?)\n\}\);/)?.[1] || "";
+  assert.match(submit, /else db\.foods\.push\(food\)/);
+  assert.match(submit, /persist\(\)/);
+  assert.match(submit, /food-picker-search"\)\.value = ""/);
+  assert.match(submit, /activeFoodCategory = "all"/);
+  assert.match(submit, /activeFoodSubcategory = "all"/);
+  assert.match(submit, /showDialog\(byId\("food-picker-dialog"\)\)/);
+});
+
+test("profile nutrition review distinguishes log coverage from lab results and links official guidance", () => {
+  assert.match(html, /id="nutrition-lab-review"/);
+  assert.match(html, /not a diagnosis or a recommendation to order tests/);
+  assert.match(app, /function renderNutritionLabReview\(\)/);
+  assert.match(app, /nutritionLabReview\(db\.profile, db\.diary/);
+  assert.match(app, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(app, /NIH Office of Dietary Supplements/);
+});
+
+test("ideal foods can be searched, logged, created, and edited independently of USDA profiles", () => {
+  const picker = html.match(/<dialog id="food-picker-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  const manager = html.match(/<dialog id="ideal-food-manager-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  const editor = html.match(/<dialog id="ideal-food-editor-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  assert.match(picker, /id="manage-ideal-foods"/);
+  assert.match(app, /matchingIdealGroups/);
+  assert.match(app, /class="ideal-food-icon"/);
+  assert.match(app, /idealFoodAsDiaryFood\(group\)/);
+  assert.match(app, /data-select-ideal-group=/);
+  assert.match(manager, /id="create-ideal-food"/);
+  assert.match(app, /data-ideal-category-filter=/);
+  assert.match(editor, /name="category"/);
+  assert.match(editor, /name="subcategory"/);
+  assert.match(app, /sourceDataset: current \? "User-edited ideal profile" : "User-defined ideal profile"/);
+  assert.match(app, /updateFoodGroupOptions/);
+});
+
+test("food editor is full-screen and each saved food links to Open Food Facts", () => {
+  const foodDialog = html.match(/<dialog id="food-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  const styles = fs.readFileSync("web/ux.css", "utf8");
+  assert.match(foodDialog, /class="food-editor-dialog"/);
+  assert.match(styles, /\.food-editor-dialog\[open\][\s\S]*?width:100vw/);
+  assert.match(app, /function openFoodFactsUrl\(food\)/);
+  assert.match(app, /function openFoodFactsLink\(food\)/);
+  assert.match(app, /openFoodFactsLink\(food\)/);
+  assert.match(app, /world\.openfoodfacts\.org\/product/);
+  assert.match(app, /world\.openfoodfacts\.org\/cgi\/search\.pl/);
+});
+
+test("food diary supports manual grams and source-specific portion entry", () => {
+  const amountForm = html.match(/<dialog id="food-amount-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  const foodForm = html.match(/<dialog id="food-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  assert.match(amountForm, /name="amountMode"/);
+  assert.match(amountForm, /name="grams" type="number"/);
+  assert.match(amountForm, /name="portionSize"/);
+  assert.match(amountForm, /name="portionCount" type="number"/);
+  assert.match(amountForm, /id="food-portion-summary"[^>]*aria-live="polite"/);
+  assert.match(foodForm, /name="servingSizeGrams"/);
+  assert.match(foodForm, /Only enter a serving size reported on the product package or source/);
+  assert.match(app, /serving_quantity,serving_quantity_unit/);
+  assert.match(app, /openFoodFactsServingGrams\(product\)/);
+  assert.match(app, /isIdealFood: true/);
+  assert.match(app, /portionSizes: group\.portionSizes \|\| \[\]/);
+  assert.match(app, /const servingGrams = Number\(food\.servingSizeGrams\)/);
 });
 
 test("profile and walk forms expose the new estimates and optional inputs", () => {

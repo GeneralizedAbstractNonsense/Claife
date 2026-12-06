@@ -4408,9 +4408,210 @@
       "vitaminE": 0.23,
       "sugars": 0.56
     }
+  },
+  {
+    "id": "cocoa-puffed-cereal",
+    "label": "Cereali soffiati al cacao",
+    "category": "grains-pasta",
+    "subcategory": "flours-grains",
+    "icon": "grain",
+    "sourceFdcId": 2708449,
+    "sourceName": "Cereal, chocolate puffs",
+    "source": "https://fdc.nal.usda.gov/food-details/2708449/nutrients",
+    "sourceDataset": "USDA FoodData Central FNDDS 2021–2023 (generic chocolate puff cereal)",
+    "nutrients": {
+      "calories": 388, "protein": 5.39, "carbs": 81.02, "fat": 4.98, "fiber": 5,
+      "saturatedFat": 0.653, "sugars": 34.43, "sodium": 425, "potassium": 152,
+      "calcium": 169, "iron": 10.27, "magnesium": 44, "zinc": 0.89, "selenium": 8.7,
+      "copper": 0.191, "vitaminA": 5, "vitaminC": 22.7, "vitaminD": 4.9,
+      "vitaminE": 0.62, "vitaminK": 2.4, "vitaminB1": 0.561, "vitaminB2": 0.535,
+      "vitaminB3": 6.591, "vitaminB6": 0.732, "folate": 137, "vitaminB12": 0.89,
+      "omega6": 1.156, "ala": 0.24, "epa": 0, "dha": 0, "dpa": 0, "omega3": 0.24
+    }
+  },
+  {
+    "id": "chocolate-crisp-cereal",
+    "label": "Cereali croccanti al cioccolato",
+    "category": "grains-pasta",
+    "subcategory": "flours-grains",
+    "icon": "grain",
+    "sourceFdcId": 2708451,
+    "sourceName": "Cereal, chocolate crispy",
+    "source": "https://fdc.nal.usda.gov/food-details/2708451/nutrients",
+    "sourceDataset": "USDA FoodData Central FNDDS 2021–2023 (generic chocolate crisp cereal)",
+    "nutrients": {
+      "calories": 380, "protein": 5.35, "carbs": 81.85, "fat": 4.24, "fiber": 1.4,
+      "saturatedFat": 0.655, "sugars": 35.52, "sodium": 547, "potassium": 89,
+      "calcium": 10, "iron": 9.56, "magnesium": 28, "zinc": 0.91, "selenium": 3.6,
+      "copper": 0.248, "vitaminA": 0, "vitaminC": 0, "vitaminD": 4.9,
+      "vitaminE": 0.58, "vitaminK": 2.2, "vitaminB1": 0.498, "vitaminB2": 0.495,
+      "vitaminB3": 6.692, "vitaminB6": 0.662, "folate": 307, "vitaminB12": 0.89,
+      "omega6": 0.729, "ala": 0.26, "epa": 0, "dha": 0, "dpa": 0, "omega3": 0.26
+    }
+  },
+  {
+    "id": "corn-flakes",
+    "label": "Fiocchi di mais semplici",
+    "category": "grains-pasta",
+    "subcategory": "flours-grains",
+    "icon": "grain",
+    "sourceFdcId": 2708453,
+    "sourceName": "Cereal, corn flakes, plain",
+    "source": "https://fdc.nal.usda.gov/food-details/2708453/nutrients",
+    "sourceDataset": "USDA FoodData Central FNDDS 2021–2023 (generic corn flakes)",
+    "nutrients": {
+      "calories": 365, "protein": 6.4, "carbs": 79.52, "fat": 1.6, "fiber": 3.5,
+      "saturatedFat": 0.198, "sugars": 9.44, "sodium": 703, "potassium": 128,
+      "calcium": 4, "iron": 28.01, "magnesium": 29, "zinc": 0.6, "selenium": 9.5,
+      "copper": 0.069, "vitaminA": 10, "vitaminC": 0, "vitaminD": 5,
+      "vitaminE": 0.11, "vitaminK": 0, "vitaminB1": 1.027, "vitaminB2": 1.022,
+      "vitaminB3": 12.908, "vitaminB6": 1.44, "folate": 327, "vitaminB12": 1.8,
+      "omega6": 0.728, "ala": 0.018, "epa": 0, "dha": 0, "dpa": 0, "omega3": 0.018
+    }
+  },
+  {
+    "id": "honey-ring-cereal",
+    "label": "Cereali ad anello al miele e frutta a guscio",
+    "category": "grains-pasta",
+    "subcategory": "flours-grains",
+    "icon": "grain",
+    "sourceFdcId": 2708464,
+    "sourceName": "Cereal, O's, honey nut",
+    "source": "https://fdc.nal.usda.gov/food-details/2708464/nutrients",
+    "sourceDataset": "USDA FoodData Central FNDDS 2021–2023 (generic honey-nut O-shaped cereal)",
+    "nutrients": {
+      "calories": 385, "protein": 8.62, "carbs": 75.99, "fat": 5.37, "fiber": 7.6,
+      "saturatedFat": 0.793, "sugars": 32.35, "sodium": 580, "potassium": 238,
+      "calcium": 353, "iron": 11.73, "magnesium": 90, "zinc": 2.39, "selenium": 19.1,
+      "copper": 0.258, "vitaminA": 0, "vitaminC": 22.8, "vitaminD": 5,
+      "vitaminE": 0.45, "vitaminK": 2, "vitaminB1": 0.748, "vitaminB2": 0.591,
+      "vitaminB3": 6.693, "vitaminB6": 0.698, "folate": 140, "vitaminB12": 0.89,
+      "omega6": 1.618, "ala": 0.139, "epa": 0, "dha": 0, "dpa": 0, "omega3": 0.139
+    }
+  },
+  {
+    "id": "cozonac",
+    "label": "Cozonac classico (profilo generico di pane dolce alla frutta)",
+    "category": "sweets-treats",
+    "subcategory": "baking",
+    "icon": "cake",
+    "sourceFdcId": 2707850,
+    "sourceName": "Bread, fruit",
+    "source": "https://fdc.nal.usda.gov/food-details/2707850/nutrients",
+    "sourceDataset": "USDA FoodData Central FNDDS 2021–2023 (generic fruit bread; not product-specific)",
+    "nutrients": {
+      "calories": 374, "protein": 6.01, "carbs": 47.34, "fat": 18.1, "fiber": 1.2,
+      "saturatedFat": 2.65, "sugars": 25.24, "sodium": 302, "potassium": 171,
+      "calcium": 146, "iron": 2.07, "magnesium": 25, "zinc": 0.62, "selenium": 8.4,
+      "copper": 0.135, "vitaminA": 34, "vitaminC": 1.3, "vitaminD": 0.5,
+      "vitaminE": 2.41, "vitaminK": 12, "vitaminB1": 0.233, "vitaminB2": 0.192,
+      "vitaminB3": 1.776, "vitaminB6": 0.104, "folate": 42, "vitaminB12": 0.16,
+      "omega6": 6.645, "ala": 1.092, "epa": 0, "dha": 0, "dpa": 0, "omega3": 1.092
+    }
+  },
+  {
+    "id": "kurtoskalacs",
+    "label": "Kürtőskalács classico, semplice (profilo generico di pane alla cannella)",
+    "category": "sweets-treats",
+    "subcategory": "baking",
+    "icon": "cake",
+    "sourceFdcId": 2707620,
+    "sourceName": "Bread, cinnamon",
+    "source": "https://fdc.nal.usda.gov/food-details/2707620/nutrients",
+    "sourceDataset": "USDA FoodData Central FNDDS 2021–2023 (generic cinnamon bread; not product-specific)",
+    "nutrients": {
+      "calories": 253, "protein": 7.05, "carbs": 44.38, "fat": 5.29, "fiber": 3.5,
+      "saturatedFat": 0, "sugars": 14.11, "sodium": 388, "potassium": 74,
+      "calcium": 71, "iron": 2.54, "magnesium": 11, "zinc": 0.49, "selenium": 12.3,
+      "copper": 0.064, "vitaminA": 0, "vitaminC": 0, "vitaminD": 0,
+      "vitaminE": 0.5, "vitaminK": 9.5, "vitaminB1": 0.317, "vitaminB2": 0.12,
+      "vitaminB3": 2.822, "vitaminB6": 0.027, "folate": 56, "vitaminB12": 0.05,
+      "omega6": 3.123, "ala": 0.404, "epa": 0, "dha": 0, "dpa": 0, "omega3": 0.404
+    }
+  },
+  {
+    "id": "plain-crepe",
+    "label": "Crêpe semplice",
+    "category": "sweets-treats",
+    "subcategory": "baking",
+    "icon": "cake",
+    "sourceFdcId": 2708342,
+    "sourceName": "Crepe, plain",
+    "source": "https://fdc.nal.usda.gov/food-details/2708342/nutrients",
+    "sourceDataset": "USDA FoodData Central FNDDS 2021–2023 (generic plain crêpe)",
+    "nutrients": {
+      "calories": 224, "protein": 8.85, "carbs": 22.02, "fat": 11.29, "fiber": 0.6,
+      "saturatedFat": 3.444, "sugars": 4.48, "sodium": 278, "potassium": 169,
+      "calcium": 95, "iron": 1.87, "magnesium": 17, "zinc": 0.86, "selenium": 15.8,
+      "copper": 0.035, "vitaminA": 98, "vitaminC": 0, "vitaminD": 1.5,
+      "vitaminE": 0.79, "vitaminK": 3.6, "vitaminB1": 0.213, "vitaminB2": 0.313,
+      "vitaminB3": 1.426, "vitaminB6": 0.067, "folate": 43, "vitaminB12": 0.57,
+      "omega6": 2.26, "ala": 0.129, "epa": 0, "dha": 0, "dpa": 0.001, "omega3": 0.13
+    }
+  },
+  {
+    "id": "classic-lasagna",
+    "label": "Lasagna classica al ragù, ricetta casalinga generica",
+    "category": "grains-pasta",
+    "subcategory": "pasta-rice",
+    "icon": "grain",
+    "sourceFdcId": 2708753,
+    "sourceName": "Lasagna with meat, home recipe",
+    "source": "https://fdc.nal.usda.gov/food-details/2708753/nutrients",
+    "sourceDataset": "USDA FoodData Central FNDDS 2021–2023 (generic home-recipe meat lasagna)",
+    "nutrients": {
+      "calories": 206, "protein": 13.63, "carbs": 13.1, "fat": 10.92, "fiber": 1.1,
+      "saturatedFat": 5.633, "sugars": 1.47, "sodium": 416, "potassium": 168,
+      "calcium": 272, "iron": 0.9, "magnesium": 22, "zinc": 2.11, "selenium": 20.3,
+      "copper": 0.064, "vitaminA": 90, "vitaminC": 3, "vitaminD": 0.2,
+      "vitaminE": 0.46, "vitaminK": 1.8, "vitaminB1": 0.204, "vitaminB2": 0.231,
+      "vitaminB3": 1.193, "vitaminB6": 0.113, "folate": 25, "vitaminB12": 0.62,
+      "omega6": 0.618, "ala": 0.065, "epa": 0.003, "dha": 0, "dpa": 0.005, "omega3": 0.073
+    }
   }
 ];
-  globalThis.ClaifeFoodGroups = Object.freeze(groups.map(group => Object.freeze({
-    ...group, nutrients: Object.freeze(group.nutrients)
-  })));
+  const producePortionSizes = {
+    onion: [["Small onion", 70], ["Medium onion", 110], ["Large onion", 150]],
+    leek: [["1 leek", 89]],
+    garlic: [["1 clove", 3], ["3 cloves", 9]],
+    carrot: [["Small carrot", 50], ["Medium carrot", 61], ["Large carrot", 72]],
+    ginger: [["5 slices (1 in)", 11], ["¼ cup sliced", 24]],
+    potato: [["Small potato", 170], ["Medium potato", 213], ["Large potato", 369]],
+    "sweet-potato": [["1 sweet potato (5 in)", 130], ["1 cup cubed", 133]],
+    pumpkin: [["1 cup cubed", 116]],
+    tomato: [["Cherry tomato", 17], ["Small tomato", 91], ["Medium tomato", 123], ["Large tomato", 182]],
+    zucchini: [["Small zucchini", 118], ["Medium zucchini", 196], ["Large zucchini", 323]],
+    "sweet-peppers": [["Small pepper", 74], ["Medium pepper", 119], ["Large pepper", 164]],
+    spinach: [["1 leaf", 10], ["1 cup", 30], ["1 bunch", 340]],
+    lettuce: [["Inner leaf", 4.8], ["Outer leaf", 24], ["1 cup shredded", 36], ["1 head", 360]],
+    cabbage: [["1 leaf", 15], ["1 cup shredded", 70], ["1 cup chopped", 89], ["Medium head", 908]],
+    arugula: [["1 leaf", 2], ["½ cup", 10]],
+    cucumber: [["½ cup sliced", 52], ["1 cucumber (8¼ in)", 301]],
+    "sweet-corn": [["Small ear", 73], ["Medium ear", 102], ["Large ear", 143]],
+    "chili-pepper": [["1 pepper", 45], ["½ cup chopped", 75]],
+    pear: [["Small pear", 148], ["Medium pear", 178], ["Large pear", 230]],
+    apple: [["Small apple", 129], ["Medium apple", 169], ["Large apple", 215]],
+    mandarin: [["Small mandarin", 76], ["Medium mandarin", 88], ["Large mandarin", 120]],
+    blueberry: [["50 berries", 68], ["1 cup", 148]],
+    strawberry: [["1 cup, whole", 144], ["1 cup, halves", 152]],
+    cantaloupe: [["Small wedge", 55], ["Medium wedge", 69], ["Large wedge", 102]],
+    banana: [["Extra-small banana", 81], ["Small banana", 101], ["Medium banana", 118], ["Large banana", 136]],
+    raspberry: [["10 berries", 19], ["1 cup", 123]],
+    blackberry: [["1 cup", 144]],
+    lemon: [["Lemon (2⅛ in diameter)", 58], ["Lemon (2⅜ in diameter)", 84], ["1 cup sections", 212]],
+    orange: [["Orange (2⅜ in diameter)", 96], ["Orange (2⅝ in diameter)", 131], ["Orange (3 1/16 in diameter)", 184]],
+    avocado: [["1 avocado", 201], ["1 cup cubed", 150]]
+  };
+  const portionSource = "USDA FoodData Central SR Legacy food_portion.csv (2018-04 archive)";
+  globalThis.ClaifeFoodGroups = Object.freeze(groups.map(group => {
+    const portions = producePortionSizes[group.id];
+    return Object.freeze({
+      ...group,
+      ...(portions ? {
+        portionSizes: Object.freeze(portions.map(([label, grams]) => Object.freeze({ label, grams }))),
+        portionSource
+      } : {}),
+      nutrients: Object.freeze(group.nutrients)
+    });
+  }));
 })();
