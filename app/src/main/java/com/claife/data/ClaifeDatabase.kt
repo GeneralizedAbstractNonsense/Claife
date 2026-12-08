@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecipeIngredientEntity::class, ShoppingItemEntity::class, NoteEntity::class,
         UserProfileEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class ClaifeDatabase : RoomDatabase() {
@@ -87,13 +87,21 @@ abstract class ClaifeDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE FoodEntity ADD COLUMN servingGrams REAL NOT NULL DEFAULT 100.0")
+                database.execSQL("ALTER TABLE DailyLogEntity ADD COLUMN recipeGroupId TEXT DEFAULT NULL")
+                database.execSQL("ALTER TABLE DailyLogEntity ADD COLUMN recipeName TEXT DEFAULT NULL")
+            }
+        }
+
         fun getInstance(context: Context): ClaifeDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     ClaifeDatabase::class.java,
                     "claife.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
             }
     }
 }

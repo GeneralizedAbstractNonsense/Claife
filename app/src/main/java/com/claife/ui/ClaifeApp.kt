@@ -27,6 +27,11 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.runtime.*
@@ -542,6 +547,7 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
     var foodPickerOpen by rememberSaveable { mutableStateOf(false) }
     var foodCreateDialog by rememberSaveable { mutableStateOf(false) }
     var mealDialog by remember { mutableStateOf<FoodEntity?>(null) }
+    var mealToDelete by remember { mutableStateOf<String?>(null) }
     var walkDialog by remember { mutableStateOf(false) }
     var scannerOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -570,9 +576,10 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
         dayStripState.animateScrollToItem((selectedIndex - 2).coerceAtLeast(0))
     }
 
+    Box(modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
@@ -665,10 +672,6 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("Food diary", Icons.Default.Restaurant, RosePrimary, Modifier.weight(1f))
-                TextButton(onClick = { foodPickerOpen = true }) {
-                    Icon(Icons.Default.Add, contentDescription = null, tint = RosePrimary)
-                    Text("Food", color = RosePrimary)
-                }
                 TextButton(onClick = { walkDialog = true }) {
                     Icon(Icons.AutoMirrored.Filled.DirectionsWalk, contentDescription = null, tint = ActivityTeal)
                     Text("Walk", color = ActivityTeal)
@@ -678,15 +681,56 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
                 Text("Add a food to start this day’s diary.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(8.dp))
             }
             logs.groupBy { it.meal }.forEach { (meal, mealLogs) ->
-                Text(meal, color = RosePrimary, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp, top = 6.dp))
-                mealLogs.forEach { log ->
-                    SurfaceCard {
-                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(log.foodName, fontWeight = FontWeight.Medium)
-                                Text("${log.quantityGrams.toInt()} g · ${log.calories.toInt()} kcal", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val mealTime = mealLogs.firstNotNullOfOrNull { it.mealStartTime }
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(meal, color = RosePrimary, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    mealTime?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium) }
+                    IconButton(onClick = {
+                        val defaultTime = mealTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+                            ?: when (meal.lowercase()) {
+                                "breakfast" -> LocalTime.of(8, 0)
+                                "lunch" -> LocalTime.of(13, 0)
+                                "dinner" -> LocalTime.of(19, 0)
+                                else -> LocalTime.now().withSecond(0).withNano(0)
                             }
-                            TextButton(onClick = { model.deleteLog(log.id) }) { Text("Remove", color = ClinicalError) }
+                        TimePickerDialog(context, { _, hour, minute ->
+                            model.setMealTime(selectedDate, meal, LocalTime.of(hour, minute).format(DateTimeFormatter.ofPattern("HH:mm")))
+                        }, defaultTime.hour, defaultTime.minute, android.text.format.DateFormat.is24HourFormat(context)).show()
+                    }) { Icon(Icons.Default.Edit, contentDescription = "Edit $meal time") }
+                    IconButton(onClick = { mealToDelete = meal }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete $meal") }
+                }
+                mealLogs.groupBy { it.recipeGroupId ?: "log-${it.id}" }.forEach { (groupKey, groupedLogs) ->
+                    val isRecipe = groupedLogs.first().recipeGroupId != null
+                    var expanded by rememberSaveable(groupKey) { mutableStateOf(false) }
+                    val firstLog = groupedLogs.first()
+                    val totalCalories = groupedLogs.sumOf { it.calories }
+                    SurfaceCard {
+                        Column {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (isRecipe) {
+                                    IconButton(onClick = { expanded = !expanded }) {
+                                        Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (expanded) "Collapse recipe" else "Expand recipe")
+                                    }
+                                }
+                                Column(Modifier.weight(1f).clickable(enabled = isRecipe) { expanded = !expanded }.padding(vertical = 10.dp)) {
+                                    Text(if (isRecipe) firstLog.recipeName ?: firstLog.foodName else firstLog.foodName, fontWeight = FontWeight.Medium)
+                                    Text(
+                                        "${groupedLogs.sumOf { it.quantityGrams }.toInt()} g · ${totalCalories.toInt()} kcal",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    if (isRecipe) model.deleteRecipeGroup(firstLog.recipeGroupId!!) else model.deleteLog(firstLog.id)
+                                }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Remove ${if (isRecipe) "recipe" else firstLog.foodName}") }
+                            }
+                            if (isRecipe && expanded) {
+                                groupedLogs.forEach { ingredient ->
+                                    Row(Modifier.fillMaxWidth().padding(start = 56.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("${ingredient.foodName} · ${ingredient.quantityGrams.toInt()} g", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                        Text("${ingredient.calories.toInt()} kcal", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -708,6 +752,29 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+    ExtendedFloatingActionButton(
+        onClick = { foodPickerOpen = true },
+        modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+        containerColor = RosePrimary,
+        contentColor = Color.White
+    ) {
+        Icon(Icons.Default.Add, contentDescription = null)
+        Text("Add food", modifier = Modifier.padding(start = 8.dp))
+    }
+    }
+    mealToDelete?.let { meal ->
+        AlertDialog(
+            onDismissRequest = { mealToDelete = null },
+            title = { Text("Delete $meal?") },
+            text = { Text("All foods recorded in this meal will be removed from this day.") },
+            confirmButton = {
+                TextButton(onClick = { model.deleteMeal(selectedDate, meal); mealToDelete = null }) {
+                    Text("Delete meal", color = ClinicalError)
+                }
+            },
+            dismissButton = { TextButton(onClick = { mealToDelete = null }) { Text("Cancel") } }
+        )
     }
     if (foodPickerOpen) {
         AlertDialog(
@@ -750,7 +817,7 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
                                 ) {
                                     Column(Modifier.fillMaxWidth()) {
                                         Text(food.name, fontWeight = FontWeight.Medium)
-                                        Text("${food.caloriesPer100g.toInt()} kcal / 100 g", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${food.caloriesPer100g.toInt()} kcal / 100 g · portion ${food.servingGrams.toInt()} g", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -782,12 +849,12 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
         EntryDialog(
             title = "Log ${food.name}",
             fields = listOf(
-                "Amount" to "100",
+                "Amount" to food.servingGrams.toInt().toString(),
                 "Unit (g, ml, level teaspoon, heaped teaspoon, level tablespoon, heaped tablespoon, ladle)" to "g",
                 "Meal (Breakfast/Lunch/Dinner/Snack)" to "Lunch"
             ),
             onSave = { values ->
-                val amount = values[0].toDoubleOrNull() ?: 0.0
+                val amount = values[0].trim().replace(',', '.').toDoubleOrNull() ?: 0.0
                 val spoonMl = when (values[1].trim().lowercase()) {
                     "ml" -> 1.0
                     "level teaspoon" -> 5.0
@@ -798,9 +865,13 @@ private fun HomeScreen(model: ClaifeViewModel, modifier: Modifier = Modifier) {
                     else -> 0.0
                 }
                 val grams = if (spoonMl > 0) amount * spoonMl * food.densityGramsPerMl else amount
-                model.logFood(food, grams, values[2].ifBlank { "Snack" })
-                mealDialog = null
+                if (grams > 0) {
+                    model.logFood(food, grams, values[2].ifBlank { "Snack" })
+                    mealDialog = null
+                }
             },
+            saveLabel = "Save food",
+            isSaveEnabled = { values -> values[0].trim().replace(',', '.').toDoubleOrNull()?.let { it > 0 } == true },
             onDismiss = { mealDialog = null }
         )
     }
@@ -854,9 +925,27 @@ private fun NutrientsScreen(model: ClaifeViewModel, modifier: Modifier = Modifie
     var foodDialog by remember { mutableStateOf(false) }
     var recipeDialog by remember { mutableStateOf(false) }
     var recipeToLog by remember { mutableStateOf<RecipeEntity?>(null) }
+    var foodSearch by rememberSaveable { mutableStateOf("") }
+    var nutrientFilter by rememberSaveable { mutableStateOf("Any") }
+    var minimumNutrient by rememberSaveable { mutableStateOf("") }
+    var maximumNutrient by rememberSaveable { mutableStateOf("") }
     var scannerOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val visibleFoods = foods.filter { food ->
+        val queryMatches = food.name.contains(foodSearch.trim(), ignoreCase = true)
+        val amount = when (nutrientFilter) {
+            "Calories" -> food.caloriesPer100g
+            "Protein" -> food.proteinPer100g
+            "Carbs" -> food.carbsPer100g
+            "Fat" -> food.fatPer100g
+            "Fibre" -> food.fiberPer100g
+            else -> null
+        }
+        val minimum = minimumNutrient.trim().replace(',', '.').toDoubleOrNull()
+        val maximum = maximumNutrient.trim().replace(',', '.').toDoubleOrNull()
+        queryMatches && (amount == null || ((minimum == null || amount >= minimum) && (maximum == null || amount <= maximum)))
+    }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             scannerOpen = true
@@ -888,16 +977,56 @@ private fun NutrientsScreen(model: ClaifeViewModel, modifier: Modifier = Modifie
                         cameraPermission.launch(Manifest.permission.CAMERA)
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Scan QR / barcode") }
+                OutlinedTextField(
+                    value = foodSearch,
+                    onValueChange = { foodSearch = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Search food library") },
+                    singleLine = true
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf("Any", "Calories", "Protein", "Carbs", "Fat", "Fibre")) { nutrient ->
+                        FilterChip(
+                            selected = nutrientFilter == nutrient,
+                            onClick = { nutrientFilter = nutrient },
+                            label = { Text(nutrient) }
+                        )
+                    }
+                }
+                if (nutrientFilter != "Any") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = minimumNutrient,
+                            onValueChange = { minimumNutrient = it },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("Min $nutrientFilter / 100 g") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        OutlinedTextField(
+                            value = maximumNutrient,
+                            onValueChange = { maximumNutrient = it },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("Max") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                    }
+                }
             }
         }
-        items(foods, key = { "food-${it.id}" }) { food ->
+        items(visibleFoods, key = { "food-${it.id}" }) { food ->
             SurfaceCard {
                 Column(Modifier.padding(16.dp)) {
                     Text(food.name, fontWeight = FontWeight.SemiBold)
                     Text("${food.caloriesPer100g.toInt()} kcal · P ${food.proteinPer100g} g · C ${food.carbsPer100g} g · G ${food.fatPer100g} g / 100 g", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Typical portion: ${food.servingGrams.toInt()} g", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (food.densityGramsPerMl != 1.0) Text("Density ${food.densityGramsPerMl} g/ml · spoon measures", color = MedsAmber, style = MaterialTheme.typography.bodySmall)
                 }
             }
+        }
+        if (visibleFoods.isEmpty()) {
+            item { Text("No foods match these filters.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         item {
             SectionTitle("Recipes", Icons.Default.Restaurant, CarbsPurple)
@@ -946,15 +1075,12 @@ private fun NutrientsScreen(model: ClaifeViewModel, modifier: Modifier = Modifie
         onDismiss = { recipeDialog = false }
     )
     recipeToLog?.let { recipe ->
-        EntryDialog(
-            title = "Add ${recipe.name} to diary",
-            fields = listOf(
-                "Amount (g)" to if (recipe.totalWeightGrams > 0) recipe.totalWeightGrams.toInt().toString() else "100",
-                "Meal (Breakfast/Lunch/Dinner/Snack)" to "Lunch"
-            ),
-            onSave = { values ->
-                val grams = values[0].toDoubleOrNull() ?: 0.0
-                if (grams > 0) model.logRecipe(recipe, grams, values[1].ifBlank { "Snack" }, selectedDate)
+        val ingredients by model.observeRecipeIngredients(recipe.id).collectAsStateWithLifecycle(initialValue = emptyList())
+        RecipeDiaryDialog(
+            recipe = recipe,
+            ingredients = ingredients,
+            onSave = { adjustedIngredients, meal ->
+                model.logRecipe(recipe, adjustedIngredients, meal, selectedDate)
                 recipeToLog = null
             },
             onDismiss = { recipeToLog = null }
@@ -1070,6 +1196,91 @@ private fun RecipeEditorDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
+
+@Composable
+private fun RecipeDiaryDialog(
+    recipe: RecipeEntity,
+    ingredients: List<RecipeIngredientDetails>,
+    onSave: (List<Pair<RecipeIngredientDetails, Double>>, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var portions by remember(ingredients) { mutableIntStateOf(1) }
+    var meal by rememberSaveable { mutableStateOf("Lunch") }
+    val quantities = remember(ingredients) {
+        mutableStateMapOf<Long, String>().apply {
+            ingredients.forEach { put(it.foodId, formatGrams(it.quantityGrams)) }
+        }
+    }
+    val parsed = ingredients.mapNotNull { ingredient ->
+        quantities[ingredient.foodId]?.trim()?.replace(',', '.')?.toDoubleOrNull()
+            ?.takeIf { it > 0 }?.let { ingredient to it }
+    }
+    val valid = ingredients.isNotEmpty() && parsed.size == ingredients.size && meal.isNotBlank()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add ${recipe.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Portions", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    IconButton(
+                        onClick = {
+                            if (portions > 1) {
+                                val factor = (portions - 1).toDouble() / portions
+                                quantities.keys.toList().forEach { id ->
+                                    val current = quantities[id]?.toDoubleOrNull()
+                                    if (current != null) quantities[id] = formatGrams(current * factor)
+                                }
+                                portions--
+                            }
+                        },
+                        enabled = portions > 1
+                    ) { Icon(Icons.Default.Remove, contentDescription = "Remove one portion") }
+                    Text(portions.toString(), modifier = Modifier.widthIn(min = 32.dp), style = MaterialTheme.typography.titleMedium)
+                    IconButton(onClick = {
+                        val factor = (portions + 1).toDouble() / portions
+                        quantities.keys.toList().forEach { id ->
+                            val current = quantities[id]?.toDoubleOrNull()
+                            if (current != null) quantities[id] = formatGrams(current * factor)
+                        }
+                        portions++
+                    }) { Icon(Icons.Default.Add, contentDescription = "Add one portion") }
+                }
+                OutlinedTextField(
+                    value = meal,
+                    onValueChange = { meal = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Meal") },
+                    singleLine = true
+                )
+                Text("Adjust today's ingredient amounts", style = MaterialTheme.typography.titleSmall)
+                LazyColumn(Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(ingredients, key = { it.id }) { ingredient ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(ingredient.foodName, modifier = Modifier.weight(1f), maxLines = 2)
+                            OutlinedTextField(
+                                value = quantities[ingredient.foodId].orEmpty(),
+                                onValueChange = { quantities[ingredient.foodId] = it },
+                                modifier = Modifier.width(92.dp),
+                                label = { Text("g") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = valid, onClick = { onSave(parsed, meal.trim()) }) { Text("Add to diary") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+private fun formatGrams(value: Double): String =
+    if (value % 1.0 == 0.0) value.toInt().toString() else "%.1f".format(java.util.Locale.US, value)
 
 @Composable
 private fun ProfileEditorDialog(
@@ -1735,7 +1946,9 @@ private fun EntryDialog(
     title: String,
     fields: List<Pair<String, String>>,
     onSave: (List<String>) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    saveLabel: String = "Save",
+    isSaveEnabled: (List<String>) -> Boolean = { true }
 ) {
     val values = remember(title) { fields.map { it.second }.toMutableStateList() }
     AlertDialog(
@@ -1762,7 +1975,7 @@ private fun EntryDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(values.toList()) }) { Text("Save") } },
+        confirmButton = { TextButton(enabled = isSaveEnabled(values), onClick = { onSave(values.toList()) }) { Text(saveLabel) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

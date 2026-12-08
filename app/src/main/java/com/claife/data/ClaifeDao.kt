@@ -56,6 +56,15 @@ interface ClaifeDao {
     @Query("DELETE FROM DailyLogEntity WHERE id = :id")
     suspend fun deleteDailyLog(id: Long)
 
+    @Query("DELETE FROM DailyLogEntity WHERE date = :date AND meal = :meal")
+    suspend fun deleteMealLogs(date: String, meal: String)
+
+    @Query("DELETE FROM DailyLogEntity WHERE recipeGroupId = :groupId")
+    suspend fun deleteRecipeLogGroup(groupId: String)
+
+    @Query("UPDATE DailyLogEntity SET mealStartTime = :time WHERE date = :date AND meal = :meal")
+    suspend fun updateMealTime(date: String, meal: String, time: String)
+
     @Query("SELECT * FROM WalkingSessionEntity WHERE date >= :fromDate ORDER BY date DESC")
     fun observeWalkingSince(fromDate: String): Flow<List<WalkingSessionEntity>>
 

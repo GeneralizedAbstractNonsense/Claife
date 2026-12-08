@@ -17,6 +17,7 @@ data class FoodEntity(
     val fatPer100g: Double = 0.0,
     val fiberPer100g: Double = 0.0,
     val densityGramsPerMl: Double = 1.0,
+    @ColumnInfo(defaultValue = "100.0") val servingGrams: Double = 100.0,
     val isFavorite: Boolean = false
 )
 
@@ -43,7 +44,9 @@ data class DailyLogEntity(
     val fatGrams: Double = 0.0,
     val fiberGrams: Double = 0.0,
     @ColumnInfo(defaultValue = "NULL") val mealStartTime: String? = null,
-    @ColumnInfo(defaultValue = "NULL") val mealEndTime: String? = null
+    @ColumnInfo(defaultValue = "NULL") val mealEndTime: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val recipeGroupId: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val recipeName: String? = null
 )
 
 @Entity(indices = [Index(value = ["date"], unique = true)])

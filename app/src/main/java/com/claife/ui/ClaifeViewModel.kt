@@ -70,6 +70,8 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
     init {
         viewModelScope.launch {
             if (dao.observeProfileOnce() == null) dao.saveProfile(UserProfileEntity())
+            val savedFoods = dao.foodsForExport().map { it.name.lowercase() }.toSet()
+            standardFoods.filterNot { it.name.lowercase() in savedFoods }.forEach { dao.addFood(it) }
             if (dao.observeSpoonsOnce().isEmpty()) {
                 dao.addSpoon(SpecialSpoonEntity(name = "Level teaspoon", volumeMl = 5.0))
                 dao.addSpoon(SpecialSpoonEntity(name = "Heaped teaspoon", volumeMl = 7.5, isHeaped = true))
@@ -79,6 +81,18 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+
+    private val standardFoods = listOf(
+        FoodEntity(name = "Riso soffiato al cacao Ideali", caloriesPer100g = 385.0, proteinPer100g = 6.5, carbsPer100g = 80.0, fatPer100g = 4.5, fiberPer100g = 5.5, servingGrams = 45.0),
+        FoodEntity(name = "Panino arabo", caloriesPer100g = 275.0, proteinPer100g = 9.0, carbsPer100g = 55.0, fatPer100g = 1.5, fiberPer100g = 2.5, servingGrams = 100.0),
+        FoodEntity(name = "Panini all'olio", caloriesPer100g = 310.0, proteinPer100g = 8.0, carbsPer100g = 52.0, fatPer100g = 7.0, fiberPer100g = 2.2, servingGrams = 60.0),
+        FoodEntity(name = "Spighette", caloriesPer100g = 270.0, proteinPer100g = 9.0, carbsPer100g = 54.0, fatPer100g = 1.5, fiberPer100g = 2.5, servingGrams = 50.0),
+        FoodEntity(name = "Pizza bianca", caloriesPer100g = 290.0, proteinPer100g = 8.0, carbsPer100g = 47.0, fatPer100g = 8.0, fiberPer100g = 2.5, servingGrams = 100.0),
+        FoodEntity(name = "Polenta cotta", caloriesPer100g = 70.0, proteinPer100g = 1.7, carbsPer100g = 15.5, fatPer100g = 0.4, fiberPer100g = 1.5, servingGrams = 200.0),
+        FoodEntity(name = "Filoncino sciabo (fetta)", caloriesPer100g = 270.0, proteinPer100g = 8.5, carbsPer100g = 56.0, fatPer100g = 1.5, fiberPer100g = 2.5, servingGrams = 35.0),
+        FoodEntity(name = "Baguette francese", caloriesPer100g = 275.0, proteinPer100g = 9.0, carbsPer100g = 57.0, fatPer100g = 1.5, fiberPer100g = 2.5, servingGrams = 40.0),
+        FoodEntity(name = "Broccoli cotti", caloriesPer100g = 35.0, proteinPer100g = 2.4, carbsPer100g = 5.2, fatPer100g = 0.4, fiberPer100g = 3.3, servingGrams = 150.0)
+    )
 
     private fun JSONObject.optNullableDouble(name: String, fallback: Double?): Double? {
         if (!has(name)) return fallback
@@ -168,6 +182,10 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteLog(id: Long) = viewModelScope.launch { dao.deleteDailyLog(id) }
 
+    fun deleteMeal(date: String, meal: String) = viewModelScope.launch { dao.deleteMealLogs(date, meal) }
+    fun deleteRecipeGroup(groupId: String) = viewModelScope.launch { dao.deleteRecipeLogGroup(groupId) }
+    fun setMealTime(date: String, meal: String, time: String) = viewModelScope.launch { dao.updateMealTime(date, meal, time) }
+
     fun addWalk(distanceKm: Double, durationMinutes: Double, elevationMeters: Double, steps: Int, date: String = selectedDate.value) {
         if (distanceKm <= 0 || durationMinutes <= 0) return
         val weight = profile.value?.weightKg ?: 70.0
@@ -246,7 +264,8 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                 carbsPer100g = item.optDouble("carbsPer100g", item.optDouble("carbs", 0.0)),
                 fatPer100g = item.optDouble("fatPer100g", item.optDouble("fat", 0.0)),
                 fiberPer100g = item.optDouble("fiberPer100g", item.optDouble("fiber", 0.0)),
-                densityGramsPerMl = item.optDouble("densityGramsPerMl", item.optDouble("density", 1.0))
+                densityGramsPerMl = item.optDouble("densityGramsPerMl", item.optDouble("density", 1.0)),
+                servingGrams = item.optDouble("servingGrams", 100.0)
             ).let { it.copy(id = dao.addFood(it)) }
             if (existingFood == null) imported++
             val oldId = item.optString("id")
@@ -275,7 +294,9 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                     fatGrams = item.optDouble("fatGrams", item.optDouble("fat", 0.0)),
                     fiberGrams = item.optDouble("fiberGrams", item.optDouble("fiber", 0.0)),
                     mealStartTime = item.optString("mealStartTime").takeIf { it.isNotBlank() },
-                    mealEndTime = item.optString("mealEndTime").takeIf { it.isNotBlank() }
+                    mealEndTime = item.optString("mealEndTime").takeIf { it.isNotBlank() },
+                    recipeGroupId = item.optString("recipeGroupId").takeIf { it.isNotBlank() },
+                    recipeName = item.optString("recipeName").takeIf { it.isNotBlank() }
                 )
             )
             imported++
@@ -519,24 +540,26 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
     fun observeRecipeIngredients(recipeId: Long) = dao.observeRecipeIngredients(recipeId)
     fun logRecipe(
         recipe: RecipeEntity,
-        grams: Double,
+        ingredients: List<Pair<RecipeIngredientDetails, Double>>,
         meal: String,
-        date: String = selectedDate.value,
-        mealStartTime: String? = null,
-        mealEndTime: String? = null
+        date: String = selectedDate.value
     ) {
-        if (grams <= 0) return
-        val factor = if (recipe.totalWeightGrams > 0) grams / recipe.totalWeightGrams else grams / 100.0
+        if (ingredients.isEmpty() || ingredients.any { it.second <= 0 }) return
         viewModelScope.launch {
-            dao.addDailyLog(
-                DailyLogEntity(
-                    date = date, meal = meal, foodName = recipe.name, quantityGrams = grams,
-                    calories = recipe.caloriesPerServing * factor, proteinGrams = recipe.proteinPerServing * factor,
-                    carbsGrams = recipe.carbsPerServing * factor, fatGrams = recipe.fatPerServing * factor,
-                    fiberGrams = recipe.fiberPerServing * factor,
-                    mealStartTime = mealStartTime, mealEndTime = mealEndTime
+            val groupId = java.util.UUID.randomUUID().toString()
+            ingredients.forEach { (ingredient, grams) ->
+                val food = dao.getFood(ingredient.foodId) ?: return@forEach
+                val factor = grams / 100.0
+                dao.addDailyLog(
+                    DailyLogEntity(
+                        date = date, meal = meal, foodId = food.id, foodName = food.name,
+                        quantityGrams = grams, calories = food.caloriesPer100g * factor,
+                        proteinGrams = food.proteinPer100g * factor, carbsGrams = food.carbsPer100g * factor,
+                        fatGrams = food.fatPer100g * factor, fiberGrams = food.fiberPer100g * factor,
+                        recipeGroupId = groupId, recipeName = recipe.name
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -585,7 +608,8 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                     put(JSONObject().put("id", food.id).put("name", food.name).put("barcode", food.barcode)
                         .put("caloriesPer100g", food.caloriesPer100g).put("proteinPer100g", food.proteinPer100g)
                         .put("carbsPer100g", food.carbsPer100g).put("fatPer100g", food.fatPer100g)
-                        .put("fiberPer100g", food.fiberPer100g).put("densityGramsPerMl", food.densityGramsPerMl))
+                        .put("fiberPer100g", food.fiberPer100g).put("densityGramsPerMl", food.densityGramsPerMl)
+                        .put("servingGrams", food.servingGrams))
                 }
             })
             put("foodDiary", JSONArray().apply {
@@ -595,7 +619,8 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                         .put("quantityGrams", row.quantityGrams).put("calories", row.calories)
                         .put("proteinGrams", row.proteinGrams).put("carbsGrams", row.carbsGrams)
                         .put("fatGrams", row.fatGrams).put("fiberGrams", row.fiberGrams)
-                        .put("mealStartTime", row.mealStartTime).put("mealEndTime", row.mealEndTime))
+                        .put("mealStartTime", row.mealStartTime).put("mealEndTime", row.mealEndTime)
+                        .put("recipeGroupId", row.recipeGroupId).put("recipeName", row.recipeName))
                 }
             })
             put("walking", JSONArray().apply {
@@ -719,7 +744,8 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                     put(JSONObject().put("id", food.id).put("name", food.name).put("barcode", food.barcode)
                         .put("caloriesPer100g", food.caloriesPer100g).put("proteinPer100g", food.proteinPer100g)
                         .put("carbsPer100g", food.carbsPer100g).put("fatPer100g", food.fatPer100g)
-                        .put("fiberPer100g", food.fiberPer100g).put("densityGramsPerMl", food.densityGramsPerMl))
+                        .put("fiberPer100g", food.fiberPer100g).put("densityGramsPerMl", food.densityGramsPerMl)
+                        .put("servingGrams", food.servingGrams))
                 }
             })
             put("recipes", JSONArray().apply {
@@ -750,7 +776,8 @@ class ClaifeViewModel(application: Application) : AndroidViewModel(application) 
                         .put("quantityGrams", row.quantityGrams).put("calories", row.calories)
                         .put("proteinGrams", row.proteinGrams).put("carbsGrams", row.carbsGrams)
                         .put("fatGrams", row.fatGrams).put("fiberGrams", row.fiberGrams)
-                        .put("mealStartTime", row.mealStartTime).put("mealEndTime", row.mealEndTime))
+                        .put("mealStartTime", row.mealStartTime).put("mealEndTime", row.mealEndTime)
+                        .put("recipeGroupId", row.recipeGroupId).put("recipeName", row.recipeName))
                 }
             })
             put("walking", JSONArray().apply {
