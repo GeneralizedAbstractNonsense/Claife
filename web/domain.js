@@ -187,6 +187,12 @@
     return {
       ...entry,
       grams: nextGrams,
+      ...(Array.isArray(entry.ingredients) ? {
+        ingredients: entry.ingredients.map(ingredient => ({
+          ...ingredient,
+          grams: Number(ingredient.grams) * factor
+        }))
+      } : {}),
       ...Object.fromEntries(NUTRIENTS.map(nutrient => {
         const value = entry[nutrient.key];
         return [nutrient.key,

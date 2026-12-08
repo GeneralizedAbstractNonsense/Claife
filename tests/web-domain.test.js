@@ -170,7 +170,8 @@ test("ideal food groups have official USDA record links and omit assumed-zero tu
 test("editing a diary quantity rescales all known nutrients without turning missing values into zero", () => {
   const entry = {
     id: "log-1", grams: 100, calories: 210, protein: 8, carbs: 30, fat: 5,
-    fiber: 4, iron: null, sodium: 0
+    fiber: 4, iron: null, sodium: 0,
+    ingredients: [{ foodId: "food-1", name: "Rice", grams: 60 }]
   };
   const scaled = scaleDiaryEntry(entry, 150);
   assert.deepEqual(
@@ -178,7 +179,9 @@ test("editing a diary quantity rescales all known nutrients without turning miss
     { grams: 150, calories: 315, protein: 12, fiber: 6, iron: null, sodium: 0 }
   );
   assert.equal(scaled.id, entry.id);
+  assert.equal(scaled.ingredients[0].grams, 90);
   assert.equal(entry.grams, 100);
+  assert.equal(entry.ingredients[0].grams, 60);
   assert.throws(() => scaleDiaryEntry(entry, 0), RangeError);
 });
 

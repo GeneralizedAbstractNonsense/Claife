@@ -398,12 +398,45 @@ function foodDiaryEntry(food, grams, meal, mealStartTime, mealEndTime) {
     mealStartTime, mealEndTime
   };
 }
-function recipeDiaryEntry(recipe, grams, meal, mealStartTime, mealEndTime) {
+function recipeDiaryEntry(recipe, grams, meal, mealStartTime, mealEndTime, ingredientAmounts = null) {
   const portion = grams / (recipe.totalWeightGrams || 100);
+  const ingredients = (recipe.ingredients || []).map((item, ingredientIndex) => {
+    const food = db.foods.find(savedFood => String(savedFood.id) === String(item.foodId)) || item.foodSnapshot || {};
+    const quantity = ingredientAmounts?.[ingredientIndex] ?? Number(item.grams) * portion;
+    return {
+      foodId: item.foodId,
+      name: food.name || item.foodName || item.foodSnapshot?.name || "Food",
+      grams: quantity,
+      nutrients: Object.fromEntries(NUTRIENTS.map(nutrient => {
+        const value = food[nutrient.key];
+        const fallback = recipe[nutrient.key] == null || !(recipe.totalWeightGrams > 0)
+          ? null
+          : Number(recipe[nutrient.key]) * quantity / recipe.totalWeightGrams;
+        return [nutrient.key, value == null || value === "" || !Number.isFinite(Number(value))
+          ? fallback
+          : Number(value) * quantity / 100];
+      }))
+    };
+  });
+  const totals = ingredients.length
+    ? Object.fromEntries(NUTRIENTS.map(nutrient => [
+      nutrient.key,
+      ingredients.some(item => item.nutrients[nutrient.key] == null)
+        ? null
+        : ingredients.reduce((sum, item) => sum + item.nutrients[nutrient.key], 0)
+    ]))
+    : Object.fromEntries(NUTRIENTS.map(nutrient => {
+      const value = recipe[nutrient.key];
+      return [nutrient.key, value == null || value === "" || !Number.isFinite(Number(value) * portion)
+        ? null
+        : Number(value) * portion];
+    }));
   return {
-    id: crypto.randomUUID(), name: recipe.name, meal, date: selectedDay(), grams,
-    calories: recipe.calories == null ? null : recipe.calories * portion,
-    ...scaledNutrients(recipe, portion), mealStartTime, mealEndTime
+    id: crypto.randomUUID(), name: recipe.name, recipeName: recipe.name, isRecipeLog: true,
+    ingredients, meal, date: selectedDay(), grams: ingredients.length
+      ? ingredients.reduce((sum, item) => sum + item.grams, 0)
+      : grams,
+    ...totals, mealStartTime, mealEndTime
   };
 }
 function nutrientCompleteness(food) {
@@ -458,6 +491,7 @@ function confirmFoodUse(foods) {
 window.claifeHasLocalData = hasSavedWebData;
 let pendingFood = null;
 let pendingRecipe = null;
+let recipePortionCount = 1;
 let recipeDraft = [];
 let editingFoodId = null;
 let foodEditorReturnsToPicker = false;
@@ -728,8 +762,15 @@ function renderDiary(logs) {
         ? "Energy not reported"
         : `${Math.round(energy.total)} kcal${energy.knownCount < entries.length ? " · some values unknown" : ""}`;
       const expanded = expandedMeals.has(meal) ? " open" : "";
-      return `<details class="meal-group"${expanded} data-meal-group="${safe(meal)}"><summary><span class="meal-group-title">${safe(meal)}</span><span class="meal-group-meta">${entries.length} ${entries.length === 1 ? "food" : "foods"} · ${safe(energySummary)}</span></summary><div class="stack meal-items">${entries.map(entry => {
+      const mealStartTime = entries.find(entry => entry.mealStartTime)?.mealStartTime || "";
+      return `<details class="meal-group"${expanded} data-meal-group="${safe(meal)}"><summary><span class="meal-group-title">${safe(meal)}</span><span class="meal-group-meta">${entries.length} ${entries.length === 1 ? "food" : "foods"} · ${safe(energySummary)}</span></summary><div class="meal-group-tools"><label>Meal time<input type="time" data-meal-time="${safe(meal)}" value="${safe(mealStartTime)}" aria-label="Set ${safe(meal)} time"></label><button type="button" class="text-button" data-delete-meal="${safe(meal)}">Delete meal</button></div><div class="stack meal-items">${entries.map(entry => {
         const times = entry.mealStartTime || entry.mealEndTime ? ` · ${entry.mealStartTime || "—"}–${entry.mealEndTime || "—"}` : "";
+        if (entry.isRecipeLog || entry.recipeName) {
+          const ingredientRows = (entry.ingredients || []).map(ingredient =>
+            `<div class="recipe-ingredient-row"><span>${safe(ingredient.name)}</span><small>${formatGrams(Number(ingredient.grams) || 0)} g</small></div>`
+          ).join("");
+          return `<article class="entry recipe-diary-entry"><details class="recipe-diary-details"><summary><span class="entry-body"><strong>${safe(entry.recipeName || entry.name)}</strong><small>${formatGrams(Number(entry.grams) || 0)} g · ${entry.calories == null ? "Energy not reported" : `${Math.round(entry.calories)} kcal`}${times}</small></span></summary>${ingredientRows ? `<div class="recipe-ingredient-list">${ingredientRows}</div>` : `<p class="muted">Ingredient details are not available for this saved entry.</p>`}</details><button type="button" class="text-button" data-edit-log="${safe(entry.id)}" aria-label="Edit ${safe(entry.name)} quantity">Edit</button></article>`;
+        }
         return `<button type="button" class="entry diary-item" data-edit-log="${safe(entry.id)}" aria-label="Review ${safe(entry.name)}, ${safe(entry.grams)} grams"><span class="entry-body"><strong>${safe(entry.name)}</strong><small>${safe(entry.grams)} g · ${entry.calories == null ? "Energy not reported" : `${Math.round(entry.calories)} kcal`}${times}</small></span><span class="diary-item-chevron" aria-hidden="true">›</span></button>`;
       }).join("")}</div></details>`;
     }).join("");
@@ -1087,6 +1128,34 @@ function renderShoppingList() {
       .map(item => `<article class="entry shopping-item${item.checked ? " purchased" : ""}"><input type="checkbox" data-shopping="${safe(item.id)}" ${item.checked ? "checked" : ""} aria-label="Mark ${safe(item.name)} as purchased"><div class="entry-body"><strong>${safe(item.name)}</strong>${item.recurring ? '<small class="shopping-recurring">Repeats</small>' : ""}</div><button type="button" class="remove" data-remove-shopping="${safe(item.id)}" aria-label="Remove ${safe(item.name)} from shopping list">×</button></article>`).join("")
     : `<p class="shopping-empty muted">Add items above. Check them off as you shop.</p>`;
 }
+function renderFoodLibrary() {
+  const search = normalizedText(byId("food-library-search").value.trim());
+  const nutrientKey = byId("food-library-nutrient").value;
+  byId("food-library-min").disabled = !nutrientKey;
+  byId("food-library-max").disabled = !nutrientKey;
+  const minimum = byId("food-library-min").value.trim().replace(",", ".");
+  const maximum = byId("food-library-max").value.trim().replace(",", ".");
+  const minValue = minimum === "" ? null : Number(minimum);
+  const maxValue = maximum === "" ? null : Number(maximum);
+  const foods = db.foods.filter(food => {
+    if (search && !normalizedText(`${food.name} ${food.brand || ""}`).includes(search)) return false;
+    if (!nutrientKey) return true;
+    const value = food[nutrientKey];
+    if (value == null || value === "" || !Number.isFinite(Number(value))) return false;
+    return (minValue === null || Number(value) >= minValue) && (maxValue === null || Number(value) <= maxValue);
+  });
+  byId("food-list").innerHTML = foods.length ? foods.map(food => {
+    const nutrient = nutrientKey ? NUTRIENTS.find(item => item.key === nutrientKey) : null;
+    const nutrientText = nutrient && food[nutrientKey] != null
+      ? ` · ${Number(food[nutrientKey])} ${nutrient.unit} ${nutrient.label.toLocaleLowerCase()} / 100 g`
+      : "";
+    const serving = Number(food.servingSizeGrams) > 0
+      ? ` · typical portion ${formatGrams(Number(food.servingSizeGrams))} g`
+      : "";
+    return `<article class="entry food-library-item">${foodIconMarkup(food)}<div class="entry-body"><strong>${safe(food.name)}</strong><small>${safe(foodCategory(food).label)}${food.brand ? ` · ${safe(food.brand)}` : ""} · ${food.calories == null ? "Energy not reported" : `${food.calories} kcal`} · ${nutrientCompleteness(food)} / 100 g${nutrientText}${serving}${food.nutritionSource ? ` · ${safe(food.nutritionSource)}` : ""}${food.barcode ? ` · GTIN ${safe(food.barcode)}` : ""}${food.allergensKnown ? "" : " · allergen data unknown"}</small></div><div class="food-actions">${openFoodFactsLink(food)}<button type="button" class="text-button" data-edit-food="${safe(food.id)}" aria-label="Edit ${safe(food.name)}">Edit</button><button type="button" class="remove" data-delete-food="${safe(food.id)}" aria-label="Delete ${safe(food.name)}">×</button><button type="button" class="text-button" data-log-food="${safe(food.id)}" aria-label="Add ${safe(food.name)} to diary">＋</button></div></article>`;
+  }).join("") : `<p class="muted">No saved foods match these filters.</p>`;
+}
+
 function render() {
   const day = selectedDay();
   const logs = db.diary.filter(x => x.date === day);
@@ -1140,7 +1209,7 @@ function render() {
   $("#activity-day-label").textContent = `Activity logged ${day === today ? "today" : day > today ? "on this future day" : "on this day"}`;
   $("#walk-summary").textContent = todayWalks.length ? `${todayWalks.reduce((n, x) => n + x.distance, 0).toFixed(1)} km · ${Math.round(burned)} kcal` : "No walk logged";
   $("#activity-estimate").textContent = `${activity} · average ${Math.round(minutes)} walking minutes per day over the last 7 days.`;
-  $("#food-list").innerHTML = db.foods.length ? db.foods.map(food => `<article class="entry food-library-item">${foodIconMarkup(food)}<div class="entry-body"><strong>${safe(food.name)}</strong><small>${safe(foodCategory(food).label)}${food.brand ? ` · ${safe(food.brand)}` : ""} · ${food.calories == null ? "Energy not reported" : `${food.calories} kcal`} · ${nutrientCompleteness(food)} / 100 g${food.nutritionSource ? ` · ${safe(food.nutritionSource)}` : ""}${food.barcode ? ` · GTIN ${safe(food.barcode)}` : ""}${food.allergensKnown ? "" : " · allergen data unknown"}</small></div><div class="food-actions">${openFoodFactsLink(food)}<button type="button" class="text-button" data-edit-food="${safe(food.id)}" aria-label="Edit ${safe(food.name)}">Edit</button><button type="button" class="remove" data-delete-food="${safe(food.id)}" aria-label="Delete ${safe(food.name)}">×</button><button type="button" class="text-button" data-log-food="${safe(food.id)}" aria-label="Add ${safe(food.name)} to diary">＋</button></div></article>`).join("") : `<p class="muted">Add foods to build your diary.</p>`;
+  renderFoodLibrary();
   renderFoodPicker();
   $("#macro-summary").innerHTML = macroMarkup(logs);
   $("#home-macro-summary").innerHTML = macroMarkup(logs);
@@ -1525,6 +1594,8 @@ function commitImportedBackup(backup) {
   const imported = normalizeImportedBackup(backup);
   localStorage.setItem(KEY, JSON.stringify(imported));
   db = imported;
+  ensureDefaultFoods();
+  localStorage.setItem(KEY, JSON.stringify(db));
   window.claifeHasLocalData = true;
   render();
 }
@@ -1654,6 +1725,16 @@ $("#day-strip").addEventListener("click", event => {
   const day = event.target.closest("[data-day]")?.dataset.day;
   if (day && day !== selectedDay()) { db.selectedDate = day; persist(); }
 });
+$("#diary-list").addEventListener("change", event => {
+  const input = event.target.closest("[data-meal-time]");
+  if (!input) return;
+  const meal = input.dataset.mealTime;
+  db.diary.forEach(entry => {
+    if (entry.date === selectedDay() && entry.meal === meal) entry.mealStartTime = input.value;
+  });
+  persist();
+  toast(`${meal} time updated.`);
+});
 document.querySelectorAll("[data-stats-period]").forEach(button => button.addEventListener("click", () => {
   document.querySelectorAll("[data-stats-period]").forEach(item => {
     const selected = item === button;
@@ -1663,6 +1744,11 @@ document.querySelectorAll("[data-stats-period]").forEach(button => button.addEve
   renderNutritionStats();
 }));
 $("#food-picker-search").addEventListener("input", renderFoodPicker);
+$("#quick-add-food").addEventListener("click", () => openDialog("food-picker-dialog"));
+$("#food-library-search").addEventListener("input", renderFoodLibrary);
+$("#food-library-nutrient").addEventListener("change", renderFoodLibrary);
+$("#food-library-min").addEventListener("input", renderFoodLibrary);
+$("#food-library-max").addEventListener("input", renderFoodLibrary);
 $("#start-meal").addEventListener("click", startMealBuilder);
 $("#manage-ideal-foods").addEventListener("click", () => {
   activeIdealFoodCategory = "all";
@@ -1706,7 +1792,11 @@ $("#meal-food-picker").addEventListener("click", event => {
     toast("This item is already in the meal. Adjust its amount below.");
     return;
   }
-  mealDraft.push({ kind, id, grams: 100 });
+  const source = kind === "food"
+    ? db.foods.find(food => String(food.id) === id)
+    : db.recipes.find(recipe => String(recipe.id) === id);
+  const serving = kind === "food" ? Number(source?.servingSizeGrams) : Number(source?.totalWeightGrams);
+  mealDraft.push({ kind, id, grams: Number.isFinite(serving) && serving > 0 ? serving : 100 });
   renderMealDraft();
 });
 $("#meal-draft").addEventListener("click", event => {
@@ -2109,6 +2199,43 @@ function saveIdealFoodGroup(event) {
   toast(current ? "Ideal food updated." : "Ideal food created.");
   openIdealFoodManager();
 }
+function parseGrams(value) {
+  return Number(String(value ?? "").trim().replace(",", "."));
+}
+function updateRecipeDiarySaveButton() {
+  const amounts = [...byId("recipe-amount-ingredients").querySelectorAll("[data-recipe-diary-grams]")];
+  const legacyAmount = byId("recipe-amount-form").elements.grams;
+  const hasIngredients = amounts.length > 0;
+  byId("save-recipe-diary").disabled = hasIngredients
+    ? amounts.some(input => !(parseGrams(input.value) > 0))
+    : !(parseGrams(legacyAmount.value) > 0);
+}
+function renderRecipeAmountIngredients() {
+  const ingredients = pendingRecipe?.ingredients || [];
+  const hasIngredients = ingredients.length > 0;
+  byId("recipe-portion-controls").hidden = !hasIngredients;
+  byId("recipe-amount-legacy-field").hidden = hasIngredients;
+  byId("recipe-amount-form").elements.grams.required = !hasIngredients;
+  byId("recipe-portion-count").textContent = String(recipePortionCount);
+  byId("recipe-amount-ingredients").innerHTML = ingredients.map((ingredient, index) => {
+    const food = db.foods.find(item => String(item.id) === String(ingredient.foodId)) || ingredient.foodSnapshot;
+    const name = food?.name || ingredient.foodName || "Food";
+    return `<label class="recipe-ingredient-amount">${safe(name)}<input type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?" data-recipe-diary-grams="${index}" value="${safe(formatGrams(Number(ingredient.grams) || 0))}" aria-label="${safe(name)} grams"></label>`;
+  }).join("");
+  updateRecipeDiarySaveButton();
+}
+function changeRecipePortions(change) {
+  const nextCount = Math.max(1, recipePortionCount + change);
+  if (nextCount === recipePortionCount) return;
+  const factor = nextCount / recipePortionCount;
+  byId("recipe-amount-ingredients").querySelectorAll("[data-recipe-diary-grams]").forEach(input => {
+    const current = parseGrams(input.value);
+    if (current > 0) input.value = formatGrams(current * factor);
+  });
+  recipePortionCount = nextCount;
+  byId("recipe-portion-count").textContent = String(recipePortionCount);
+  updateRecipeDiarySaveButton();
+}
 function openRecipeAmount(recipe) {
   if (recipe.calories != null && (!Number.isFinite(Number(recipe.calories)) || Number(recipe.calories) < 0)) {
     toast("This recipe has an invalid energy value. Review its ingredient data.");
@@ -2119,7 +2246,12 @@ function openRecipeAmount(recipe) {
   if (!confirmFoodUse(ingredientFoods.length ? ingredientFoods : [recipe])) return;
   pendingRecipe = recipe;
   $("#recipe-amount-title").textContent = `Add ${recipe.name}`;
-  $("#recipe-amount-form").elements.grams.value = "100";
+  const form = $("#recipe-amount-form");
+  form.reset();
+  form.elements.meal.value = "Lunch";
+  form.elements.grams.value = "100";
+  recipePortionCount = 1;
+  renderRecipeAmountIngredients();
   showDialog(byId("recipe-amount-dialog"));
 }
 renderFoodTaxonomyFields();
@@ -2275,7 +2407,7 @@ function openDiaryEntry(entry) {
   activeDiaryEntryId = String(entry.id);
   byId("diary-entry-title").textContent = entry.name;
   byId("diary-entry-info").textContent = `${entry.meal || "Other"} · ${entry.date}`;
-  $("#diary-entry-form").elements.grams.value = entry.grams;
+  $("#diary-entry-form").elements.grams.value = formatGrams(Number(entry.grams));
   byId("diary-entry-nutrients").innerHTML = NUTRIENTS.map(nutrient => {
     const rawValue = entry[nutrient.key];
     const value = rawValue == null || rawValue === "" || !Number.isFinite(Number(rawValue))
@@ -2297,7 +2429,7 @@ function openDiaryEntry(entry) {
 $("#diary-entry-form").addEventListener("submit", event => {
   event.preventDefault();
   const entryIndex = db.diary.findIndex(item => String(item.id) === activeDiaryEntryId);
-  const grams = Number(event.currentTarget.elements.grams.value);
+  const grams = parseGrams(event.currentTarget.elements.grams.value);
   if (entryIndex < 0) {
     byId("diary-entry-dialog").close();
     toast("This diary entry is no longer available.");
@@ -2415,6 +2547,12 @@ $("#weight-form").addEventListener("submit", event => {
 });
 $("#med-form").addEventListener("submit", e => { e.preventDefault(); const f = new FormData(e.currentTarget); db.meds.push({ id: crypto.randomUUID(), name: f.get("name"), dosage: f.get("dosage"), frequency: f.get("frequency") }); byId("med-dialog").close(); persist(); });
 $("#recipe-food-search").addEventListener("input", renderRecipeBuilder);
+$("#recipe-portion-controls").addEventListener("click", event => {
+  const button = event.target.closest("[data-recipe-portion]");
+  if (button) changeRecipePortions(Number(button.dataset.recipePortion));
+});
+$("#recipe-amount-ingredients").addEventListener("input", updateRecipeDiarySaveButton);
+$("#recipe-amount-form").elements.grams.addEventListener("input", updateRecipeDiarySaveButton);
 $("#recipe-form").addEventListener("input", event => {
   if (event.target.matches("[data-recipe-grams]")) recipeDraft[Number(event.target.dataset.recipeGrams)].grams = event.target.value;
   $("#save-recipe").disabled = !$("#recipe-form").elements.name.value.trim() || !recipeDraft.length || recipeDraft.some(item => !(Number(item.grams) > 0));
@@ -2455,11 +2593,25 @@ $("#recipe-form").addEventListener("submit", e => {
 $("#recipe-amount-form").addEventListener("submit", e => {
   e.preventDefault();
   if (!pendingRecipe) return;
-  const form = new FormData(e.currentTarget), grams = Number(form.get("grams"));
-  if (!(grams > 0)) return;
+  const formElement = e.currentTarget;
+  const form = new FormData(formElement);
+  const ingredientInputs = [...byId("recipe-amount-ingredients").querySelectorAll("[data-recipe-diary-grams]")];
+  const ingredientAmounts = ingredientInputs.map(input => parseGrams(input.value));
+  if (ingredientAmounts.some(amount => !(amount > 0))) {
+    toast("Enter a positive amount for every recipe ingredient.");
+    return;
+  }
+  const grams = ingredientInputs.length
+    ? ingredientAmounts.reduce((sum, amount) => sum + amount, 0)
+    : parseGrams(form.get("grams"));
+  if (!(grams > 0)) {
+    toast("Enter a valid recipe amount.");
+    return;
+  }
   db.diary.push(recipeDiaryEntry(
     pendingRecipe, grams, String(form.get("meal")),
-    String(form.get("mealStartTime") || ""), String(form.get("mealEndTime") || "")
+    String(form.get("mealStartTime") || ""), String(form.get("mealEndTime") || ""),
+    ingredientInputs.length ? ingredientAmounts : null
   ));
   byId("recipe-amount-dialog").close(); e.currentTarget.reset(); pendingRecipe = null; persist();
 });
@@ -2502,6 +2654,16 @@ $("#clear-completed-shopping").addEventListener("click", () => {
   toast(`${completed} purchased ${completed === 1 ? "item removed" : "items removed"}.`);
 });
 document.addEventListener("click", e => {
+  const deleteMeal = e.target.closest("[data-delete-meal]");
+  if (deleteMeal) {
+    const meal = deleteMeal.dataset.deleteMeal;
+    if (!window.confirm(`Delete every food in ${meal} from ${selectedDay()}?`)) return;
+    db.diary = db.diary.filter(entry => !(entry.date === selectedDay() && entry.meal === meal));
+    expandedMeals.delete(meal);
+    persist();
+    toast(`${meal} deleted from the diary.`);
+    return;
+  }
   const nutrientInfo = e.target.closest("[data-nutrient-info]");
   if (nutrientInfo) {
     const nutrient = NUTRIENTS.find(item => item.key === nutrientInfo.dataset.nutrientInfo);
@@ -2797,6 +2959,34 @@ const isCustomAndroidHtml = Boolean(window.AndroidBridge?.isCustomHtmlActive?.()
 if (!isCustomAndroidHtml && location.protocol !== "file:" && "serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(error => {
   console.error("Could not register the Claife offline app shell.", error);
 });
+const DEFAULT_SITE_FOODS = [
+  { key: "cocoa-puffed-ideali", name: "Cereali al cacao, riso soffiato Ideali", brand: "Ideali", category: "grains-pasta", subcategory: "flours-grains", icon: "grain", calories: 385, protein: 6.5, carbs: 80, fat: 4.5, fiber: 5.5, servingSizeGrams: 45, servingSizeLabel: "1 portion", servingSizeSource: "Typical portion estimate" },
+  { key: "arabic-roll", name: "Panino arabo", category: "grains-pasta", subcategory: "bakery-bases", icon: "grain", calories: 275, protein: 9, carbs: 55, fat: 1.5, fiber: 2.5, servingSizeGrams: 100, servingSizeLabel: "1 panino", servingSizeSource: "Typical Italian bakery portion estimate" },
+  { key: "oil-roll", name: "Panini all'olio", category: "grains-pasta", subcategory: "bakery-bases", icon: "grain", calories: 310, protein: 8, carbs: 52, fat: 7, fiber: 2.2, servingSizeGrams: 60, servingSizeLabel: "1 panino", servingSizeSource: "Typical Italian bakery portion estimate" },
+  { key: "spighette", name: "Spighette", category: "grains-pasta", subcategory: "bakery-bases", icon: "grain", calories: 270, protein: 9, carbs: 54, fat: 1.5, fiber: 2.5, servingSizeGrams: 50, servingSizeLabel: "1 spighetta", servingSizeSource: "Typical Italian bakery portion estimate" },
+  { key: "white-pizza", name: "Pizza bianca", category: "grains-pasta", subcategory: "bakery-bases", icon: "cake", calories: 290, protein: 8, carbs: 47, fat: 8, fiber: 2.5, servingSizeGrams: 100, servingSizeLabel: "1 portion", servingSizeSource: "Typical bakery portion estimate" },
+  { key: "cooked-polenta", name: "Polenta cotta", category: "grains-pasta", subcategory: "flours-grains", icon: "grain", calories: 70, protein: 1.7, carbs: 15.5, fat: 0.4, fiber: 1.5, servingSizeGrams: 200, servingSizeLabel: "1 portion", servingSizeSource: "Typical portion estimate" },
+  { key: "sciabo-slice", name: "Filoncino sciabo (fetta)", category: "grains-pasta", subcategory: "bakery-bases", icon: "grain", calories: 270, protein: 8.5, carbs: 56, fat: 1.5, fiber: 2.5, servingSizeGrams: 35, servingSizeLabel: "1 slice", servingSizeSource: "Typical Italian bakery portion estimate" },
+  { key: "french-baguette-slice", name: "Baguette francese (fetta)", category: "grains-pasta", subcategory: "bakery-bases", icon: "grain", calories: 275, protein: 9, carbs: 57, fat: 1.5, fiber: 2.5, servingSizeGrams: 40, servingSizeLabel: "1 slice", servingSizeSource: "Typical bakery portion estimate" },
+  { key: "cooked-broccoli", name: "Broccoli cotti", category: "vegetables", subcategory: "fresh-quick", icon: "leaf", calories: 35, protein: 2.4, carbs: 5.2, fat: 0.4, fiber: 3.3, servingSizeGrams: 150, servingSizeLabel: "1 portion", servingSizeSource: "Typical portion estimate" }
+];
+function ensureDefaultFoods() {
+  const existing = new Set(db.foods.map(food => normalizedText(food.name)));
+  for (const food of DEFAULT_SITE_FOODS) {
+    if (existing.has(normalizedText(food.name))) continue;
+    db.foods.push({
+      ...food, id: `claife-standard-${food.key}`, density: 1, allergens: [], allergensKnown: false,
+      dietaryClass: "unknown", nutritionSource: "Average reference values"
+    });
+    existing.add(normalizedText(food.name));
+  }
+}
+ensureDefaultFoods();
+try {
+  localStorage.setItem(KEY, JSON.stringify(db));
+} catch (error) {
+  console.warn("Could not persist default food library items.", error);
+}
 render();
 if (!db.profile.onboardingComplete) {
   onboardingDraft = { ...defaultProfile(), ...db.profile };

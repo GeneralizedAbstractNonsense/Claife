@@ -25,7 +25,7 @@ test("offline shell loads domain logic before the app and caches both scripts", 
   assert.match(serviceWorker, /"\.\/app\.js"/);
   assert.match(serviceWorker, /"\.\/icon-192\.png"/);
   assert.match(serviceWorker, /"\.\/apple-touch-icon\.png"/);
-  assert.match(serviceWorker, /claife-web-v18/);
+  assert.match(serviceWorker, /claife-web-v19/);
   assert.match(serviceWorker, /event\.request\.mode === "navigate"/);
 });
 
@@ -121,6 +121,47 @@ test("food diary supports manual grams and source-specific portion entry", () =>
   assert.match(app, /isIdealFood: true/);
   assert.match(app, /portionSizes: group\.portionSizes \|\| \[\]/);
   assert.match(app, /const servingGrams = Number\(food\.servingSizeGrams\)/);
+  assert.match(amountForm, /name="grams" type="number"/);
+  const diaryEntry = html.match(/<dialog id="diary-entry-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  assert.match(diaryEntry, /inputmode="decimal"/);
+  assert.match(diaryEntry, /Save quantity/);
+  assert.match(app, /const grams = parseGrams\(event\.currentTarget\.elements\.grams\.value\)/);
+});
+
+test("food diary offers thumb-reachable entry and meal management controls", () => {
+  assert.match(html, /id="quick-add-food"/);
+  assert.match(app, /\$\("#quick-add-food"\)\.addEventListener\("click"/);
+  assert.match(app, /data-meal-time=/);
+  assert.match(app, /data-delete-meal=/);
+  const styles = fs.readFileSync("web/ux.css", "utf8");
+  assert.match(styles, /\.quick-add-food\{[\s\S]*?position:fixed/);
+  assert.match(styles, /bottom:calc\(88px \+ env\(safe-area-inset-bottom\)\)/);
+});
+
+test("food library can filter by nutrient ranges and standard foods have typical portions", () => {
+  assert.match(html, /id="food-library-search"/);
+  assert.match(html, /id="food-library-nutrient"/);
+  assert.match(html, /id="food-library-min"/);
+  assert.match(html, /id="food-library-max"/);
+  assert.match(app, /function renderFoodLibrary\(\)/);
+  assert.match(app, /Number\(value\) >= minValue/);
+  assert.match(app, /Cereali al cacao, riso soffiato Ideali/);
+  assert.match(app, /servingSizeGrams: 45/);
+  for (const name of ["Panino arabo", "Panini all'olio", "Spighette", "Pizza bianca", "Polenta cotta", "Filoncino sciabo", "Baguette francese", "Broccoli cotti"]) {
+    assert.ok(app.includes(name), `Missing standard food: ${name}`);
+  }
+});
+
+test("recipe diary keeps ingredient quantities expandable and adjustable by portions", () => {
+  const amountDialog = html.match(/<dialog id="recipe-amount-dialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+  assert.match(amountDialog, /id="recipe-portion-controls"/);
+  assert.match(amountDialog, /id="recipe-amount-ingredients"/);
+  assert.match(app, /function changeRecipePortions\(change\)/);
+  assert.match(app, /ingredientInputs\.length/);
+  assert.match(app, /isRecipeLog: true/);
+  assert.match(app, /recipe-diary-details/);
+  assert.match(app, /data-recipe-diary-grams=/);
+  assert.match(app, /data-delete-meal/);
 });
 
 test("barcode food creation closes the picker and clears stale filters on save", () => {
